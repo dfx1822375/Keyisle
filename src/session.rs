@@ -5,6 +5,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Read,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -14,8 +15,33 @@ pub struct VaultCache {
     pub tags: Vec<String>,
 }
 
+impl VaultCache {
+    pub fn build(vault: &Vault) -> Result<Self, String> {
+        let records = vault.list()?;
+        let mut categories = BTreeSet::new();
+        let mut tags = BTreeSet::new();
+        let mut entries = Vec::with_capacity(records.len());
+        for record in records {
+            if !record.category.is_empty() {
+                categories.insert(record.category.clone());
+            }
+            let prepared = PreparedSummary::from_summary(&record);
+            for tag in &prepared.tag_list {
+                tags.insert(tag.clone());
+            }
+            entries.push((record, prepared));
+        }
+        Ok(Self {
+            entries,
+            categories: categories.into_iter().collect(),
+            tags: tags.into_iter().collect(),
+        })
+    }
+}
+
 pub struct Session {
     pub vault: Option<Vault>,
+    pub vault_busy: bool,
     pub cache: Option<VaultCache>,
     pub path: PathBuf,
     pub root: PathBuf,
@@ -53,6 +79,7 @@ impl Session {
         };
         Ok(Self {
             vault: None,
+            vault_busy: false,
             cache: None,
             path,
             root,
@@ -62,6 +89,10 @@ impl Session {
             notice: None,
             master_attempts: MasterAttempts::default(),
         })
+    }
+
+    pub fn is_unlocked(&self) -> bool {
+        self.vault.is_some() || self.vault_busy
     }
 
     pub fn accept(&mut self, vault: Vault) -> Result<(), String> {
@@ -81,29 +112,14 @@ impl Session {
 
     pub fn ensure_cache(&mut self) -> Result<Option<&VaultCache>, String> {
         if self.vault.is_none() {
+            if self.vault_busy {
+                return Ok(self.cache.as_ref());
+            }
             self.cache = None;
             return Ok(None);
         }
         if self.cache.is_none() {
-            let records = self.vault.as_ref().unwrap().list()?;
-            let mut categories = BTreeSet::new();
-            let mut tags = BTreeSet::new();
-            let mut entries = Vec::with_capacity(records.len());
-            for record in records {
-                if !record.category.is_empty() {
-                    categories.insert(record.category.clone());
-                }
-                let prepared = PreparedSummary::from_summary(&record);
-                for tag in &prepared.tag_list {
-                    tags.insert(tag.clone());
-                }
-                entries.push((record, prepared));
-            }
-            self.cache = Some(VaultCache {
-                entries,
-                categories: categories.into_iter().collect(),
-                tags: tags.into_iter().collect(),
-            });
+            self.cache = Some(VaultCache::build(self.vault.as_ref().unwrap())?);
         }
         Ok(self.cache.as_ref())
     }
@@ -111,8 +127,49 @@ impl Session {
     pub fn lock(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.vault = None;
+        self.vault_busy = false;
         self.cache = None;
         self.auth_owner = None;
+    }
+
+    pub fn import_with_vault(
+        root: &Path,
+        vault: &mut Vault,
+        import: crate::csv_import::Import,
+        cancel: &AtomicBool,
+    ) -> Result<(usize, Option<VaultCache>), String> {
+        if cancel.load(Ordering::SeqCst) {
+            return Err("操作已取消。".into());
+        }
+        let checked = vault.preview_import(import)?;
+        if checked.records.is_empty() {
+            return Ok((0, None));
+        }
+        let folder = root.join("backups");
+        fs::create_dir_all(&folder).map_err(|_| "无法创建自动备份目录，已取消修改。")?;
+        vault.backup(&folder.join(unique_name("auto")))?;
+        crate::maintenance::prune_auto_backups(root, 10)?;
+        if cancel.load(Ordering::SeqCst) {
+            return Err("操作已取消。".into());
+        }
+        let count = vault.import_many(&checked.records)?;
+        // Commit already succeeded; never misreport failure if post-commit cache warm fails.
+        let cache = VaultCache::build(vault).ok();
+        Ok((count, cache))
+    }
+
+    pub fn import_credentials(
+        &mut self,
+        import: crate::csv_import::Import,
+    ) -> Result<usize, String> {
+        let root = self.root.clone();
+        let vault = self.vault.as_mut().ok_or("密码库已锁定。")?;
+        let cancel = AtomicBool::new(false);
+        let (count, cache) = Self::import_with_vault(&root, vault, import, &cancel)?;
+        if count > 0 {
+            self.cache = cache;
+        }
+        Ok(count)
     }
 
     pub fn backup_before_change(&mut self) -> Result<(), String> {
@@ -167,6 +224,52 @@ pub(crate) fn copy_backup(root: &Path, source: &Path) -> Result<PathBuf, String>
 mod tests {
     use super::*;
     use crate::vault::Credential;
+    #[test]
+    fn csv_duplicates_are_skipped_and_one_encrypted_backup_precedes_commit() {
+        let root = std::env::temp_dir().join(unique_name("csv-import-test"));
+        let mut session = Session::new(root.clone()).unwrap();
+        let master = "Session-CSV-Only!2026";
+        session
+            .accept(Vault::create(&session.path, master).unwrap())
+            .unwrap();
+        let record = |title: &str| Credential {
+            title: title.into(),
+            username: "demo".into(),
+            password: "synthetic".to_owned().into(),
+            ..Default::default()
+        };
+        session
+            .vault
+            .as_mut()
+            .unwrap()
+            .save(&record("Existing"))
+            .unwrap();
+        let csv = crate::csv_import::Import {
+            records: vec![record(" existing "), record("New"), record("new")],
+            ..Default::default()
+        };
+        let preview = session.vault.as_ref().unwrap().preview_import(csv).unwrap();
+        assert_eq!((preview.records.len(), preview.duplicates), (1, 2));
+        assert!(!root.join("backups").exists());
+        assert_eq!(session.import_credentials(preview).unwrap(), 1);
+        let duplicate = crate::csv_import::Import {
+            records: vec![record("New")],
+            ..Default::default()
+        };
+        assert_eq!(session.import_credentials(duplicate).unwrap(), 0);
+        let backups = fs::read_dir(root.join("backups"))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(backups.len(), 1);
+        let backup = Vault::open(&backups[0].path(), master).unwrap();
+        assert_eq!(backup.list().unwrap().len(), 1);
+        drop(backup);
+        assert_eq!(session.vault.as_ref().unwrap().list().unwrap().len(), 2);
+        session.lock();
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn profile_restores_a_copy_and_remembers_only_accepted_vaults() {
         let root = std::env::temp_dir().join(unique_name("profile-test"));

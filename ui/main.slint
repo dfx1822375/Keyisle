@@ -1,6 +1,6 @@
 import { LineEdit, ComboBox, ScrollView, TextEdit, CheckBox, Slider, Palette, AboutSlint } from "std-widgets.slint";
 
-import { Theme, Surface, SectionCard, PageHeading, ListCaption, KeyHint, SensitiveBadge, StatusBanner, Button, SecretField, BrandMark, WindowControl, StrengthHint, StrengthMeter, ListEmpty, FormScrollView, SearchField, FilterComboBox } from "components.slint";
+import { Theme, Surface, SectionCard, PageHeading, ListCaption, KeyHint, SensitiveBadge, PinBadge, MatchBadge, StatusBanner, SegmentedTab, Button, SecretField, BrandMark, WindowControl, StrengthHint, StrengthMeter, ListEmpty, FormScrollView, SearchField, FilterComboBox } from "components.slint";
 
 export { StrengthHint }
 
@@ -16,6 +16,9 @@ export struct EntryRow {
     hint: string,
     hint-rich: styled-text,
     sensitive: bool,
+    pinned: bool,
+    initial: string,
+    title-matched: bool,
     checked: bool,
 }
 
@@ -65,7 +68,13 @@ export component AppWindow inherits Window {
     private property <float> wallpaper-control-fill: 1 - root.wallpaper-amount * 0.4;
     private property <float> wallpaper-text-fill: 1 - root.wallpaper-amount * 0.1;
     private property <color> wallpaper-caption-fill: root.has-wallpaper ? Theme.surface.with-alpha(root.wallpaper-text-fill) : transparent;
-    private property <color> wallpaper-preview-canvas: Theme.canvas-for(root.appearance-choice == 2 || (root.appearance-choice == 0 && root.system-dark));
+    private property <image> no-icon;
+    private property <bool> wallpaper-preview-dark: root.appearance-choice == 2 || (root.appearance-choice == 0 && root.system-dark);
+    private property <float> wallpaper-preview-amount: root.wallpaper-transparency-choice / 100;
+    private property <color> wallpaper-preview-canvas: Theme.canvas-for(root.wallpaper-preview-dark);
+    private property <color> wallpaper-preview-surface: root.wallpaper-preview-dark ? #1c2430 : #ffffff;
+    private property <color> wallpaper-preview-line: root.wallpaper-preview-dark ? #384657 : #d8e2e7;
+    private property <color> wallpaper-preview-ink: root.wallpaper-preview-dark ? #eaf0f6 : #192d2b;
     private property <color> list-label-color: root.has-wallpaper ? Theme.ink : Theme.muted;
     private property <color> wallpaper-outline: Theme.canvas.with-alpha(clamp((root.wallpaper-amount - 0.4) * 2, 0, 0.96));
     callback choose-wallpaper();
@@ -155,7 +164,7 @@ export component AppWindow inherits Window {
     in property <bool> new-vault;
     in property <bool> working;
     in property <bool> blocked;
-    out property <bool> ui-blocked: root.blocked || root.reset-open;
+    out property <bool> ui-blocked: root.blocked || root.reset-open || root.csv-open;
     in property <string> policy-label;
     in-out property <bool> edit-sensitive;
     in-out property <bool> verification-active;
@@ -199,6 +208,23 @@ export component AppWindow inherits Window {
     in-out property <bool> context-open;
     changed blocked => { if (root.blocked) { root.context-open = false; root.app-menu-open = false; } }
     in-out property <bool> context-has-record;
+    in-out property <bool> context-pinned;
+    in property <bool> csv-open;
+    changed csv-open => { root.update-frame(); }
+    in property <bool> csv-loading;
+    in property <bool> csv-ambiguous;
+    in property <bool> csv-importing;
+    in property <int> csv-count;
+    in property <int> csv-duplicates;
+    in property <int> csv-skipped;
+    in property <string> csv-message;
+    private property <int> csv-focus-serial;
+    private property <int> csv-fmt-focus;
+    changed csv-ambiguous => { root.csv-fmt-focus = 0; }
+    callback choose-csv();
+    callback choose-csv-format(int);
+    callback cancel-csv();
+    callback confirm-csv();
     in-out property <float> context-x;
     in-out property <float> context-y;
     in-out property <int> context-index;
@@ -375,7 +401,9 @@ export component AppWindow inherits Window {
     callback exit-app();
     private property <int> main-focus-serial;
     public function focus-search() {
-        if (root.verification-active) {
+        if (root.csv-open) {
+            root.csv-focus-serial += 1;
+        } else if (root.verification-active) {
             if (root.verify-source == 2) { verification-input.focus(); } else { verification-navigation.focus(); }
         } else if (!root.compact && (root.reset-open || root.backups-open || root.maintenance-open
             || root.editing || root.settings-visible || root.about-open || root.details-open)) {
@@ -392,7 +420,7 @@ export component AppWindow inherits Window {
     Rectangle { width: parent.width; height: parent.height; background: root.repaint-frame ? Theme.canvas : Theme.repaint-canvas; }
     TouchArea {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        enabled: !root.compact && !root.discard-open;
+        enabled: !root.compact && !root.discard-open && !root.csv-open;
         pointer-event(event) => {
             if (root.fixed-page && event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                 root.drag-window();
@@ -412,7 +440,8 @@ export component AppWindow inherits Window {
             }
             if (event.modifiers.alt && event.text == " " && !root.compact) { root.system-menu(); return accept; }
             if (event.text == Key.Escape) {
-                if (root.reset-open) { if (!root.working && !root.reset-incomplete) { root.close-reset(); } }
+                if (root.csv-open) { if (!root.csv-importing) { root.cancel-csv(); } }
+                else if (root.reset-open) { if (!root.working && !root.reset-incomplete) { root.close-reset(); } }
                 else if (root.verification-active) { root.cancel-verification(); }
                 else if (root.backups-open) {
                     if (!root.working) {
@@ -469,7 +498,14 @@ export component AppWindow inherits Window {
                     property <color> location-color: root.has-wallpaper ? Theme.ink : Theme.muted;
                     height: 28px;
                     HorizontalLayout {
-                        padding-left: 10px; padding-right: 10px; spacing: 10px;
+                        padding-left: 10px; padding-right: 10px; spacing: 8px;
+                        Rectangle {
+                            width: 6px; height: 6px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 3px;
+                            background: root.can-fill ? Theme.brand : Theme.warning;
+                            accessible-role: none;
+                        }
                         Text { text: root.target-label; color: root.can-fill ? Theme.ink : Theme.warning; font-weight: 600; overflow: elide; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
                         if root.target-detail-label != "" && (!root.show-target-location || root.target-detail.coordinates == ""): Text {
                             text: root.show-target-location ? root.target-detail-label : root.target-location;
@@ -637,26 +673,37 @@ export component AppWindow inherits Window {
                                     border-width: root.compact ? 1px : 0px;
                                     border-color: self.marked ? Theme.selection-line : Theme.line-subtle;
                                     accessible-role: button;
-                                    accessible-label: (index == root.selected ? "已选择，" : "") + self.accessible-title + "，" + (root.compact ? entry.hint : entry.username + "，" + entry.detail);
+                                    accessible-label: (index == root.selected ? "已选择，" : "") + self.accessible-title + "，" + (root.compact ? entry.hint : entry.username + "，" + entry.detail) + (entry.pinned ? "，已置顶" : "");
                                     accessible-action-default => { if (!root.delete-confirm) { root.selected = index; } }
                                     if !root.compact: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line-subtle; }
                                     if self.marked: Rectangle { x: 0px; y: 8px; width: 3px; height: parent.height - 16px; border-radius: 2px; background: Theme.brand; }
                                     if !root.compact: Rectangle {
                                         x: root.account-batch ? 44px : 13px;
                                         y: (parent.height - self.height) / 2;
-                                        width: 28px; height: 28px;
-                                        border-radius: 8px;
-                                        background: (entry.sensitive ? Theme.danger-soft : Theme.surface-muted).with-alpha(root.wallpaper-control-fill);
+                                        width: 30px; height: 30px;
+                                        border-radius: 9px;
+                                        background: (entry.sensitive ? Theme.danger-soft : Theme.selection).with-alpha(root.wallpaper-control-fill);
+                                        border-width: 1px;
+                                        border-color: (entry.sensitive ? Theme.danger-line : Theme.selection-line).with-alpha(root.wallpaper-control-fill);
                                         accessible-role: none;
-                                        Image {
+                                        if entry.sensitive || entry.initial == "": Image {
                                             width: 15px; height: 15px;
                                             source: entry.sensitive ? @image-url("../assets/icons/shield.svg") : @image-url("../assets/icons/lock.svg");
                                             colorize: entry.sensitive ? Theme.danger : Theme.brand;
                                         }
+                                        if !entry.sensitive && entry.initial != "": Text {
+                                            text: entry.initial;
+                                            color: Theme.brand;
+                                            font-size: 13px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            accessible-role: none;
+                                        }
                                     }
                                     VerticalLayout {
                                         padding: 6px;
-                                        padding-left: root.compact ? 13px : root.account-batch ? 79px : 49px;
+                                        padding-left: root.compact ? 13px : root.account-batch ? 81px : 51px;
                                         padding-right: root.wide-list ? 158px : 12px;
                                         spacing: 2px;
                                         HorizontalLayout {
@@ -665,6 +712,8 @@ export component AppWindow inherits Window {
                                             if root.compact && entry.sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
                                             if root.query == "": Text { accessible-label: accessible-title; text: entry.title; color: Theme.ink; font-size: 14px; font-weight: 600; min-width: 0px; overflow: elide; }
                                             if root.query != "": StyledText { accessible-role: text; accessible-label: accessible-title; text: entry.title-rich; default-color: Theme.ink; default-font-size: 14px; min-width: 0px; max-lines: 1; }
+                                            if entry.pinned: PinBadge { y: (parent.height - self.height) / 2; }
+                                            if root.compact && entry.title-matched && !entry.pinned: MatchBadge { y: (parent.height - self.height) / 2; }
                                         }
                                         StyledText { accessible-role: text; accessible-label: root.compact ? entry.hint : entry.username; text: root.compact ? entry.hint-rich : entry.user-rich; default-color: root.has-wallpaper ? Theme.ink : Theme.text; default-font-size: 12px; min-width: 0px; max-lines: 1; }
                                         if !root.compact && !root.wide-list: StyledText { accessible-role: text; accessible-label: entry.detail; text: entry.detail-rich; default-color: root.has-wallpaper ? Theme.ink : Theme.muted; default-font-size: 12px; min-width: 0px; max-lines: 1; }
@@ -675,13 +724,12 @@ export component AppWindow inherits Window {
                                         property <bool> marked: parent.marked;
                                         Rectangle {
                                             x: 0px;
-                                            width: row-detail.preferred-width + 12px;
+                                            width: min(row-detail.preferred-width + 12px, parent.width);
                                             height: 22px; y: (parent.height - self.height) / 2;
-                                            visible: self.width <= parent.width;
                                             border-radius: 6px;
                                             background: (parent.marked ? Theme.surface : Theme.surface-muted).with-alpha(root.wallpaper-control-fill);
-                                            border-width: parent.marked ? 1px : 0px;
-                                            border-color: Theme.selection-line;
+                                            border-width: 1px;
+                                            border-color: parent.marked ? Theme.selection-line : Theme.line-subtle;
                                             accessible-role: none;
                                         }
                                         row-detail := StyledText {
@@ -729,11 +777,17 @@ export component AppWindow inherits Window {
                         width: parent.width; height: parent.height;
                         icon: @image-url("../assets/icons/search.svg");
                         title: root.has-filters ? "没有匹配的账号" : "暂无账号";
-                        description: root.has-filters ? "试试其他关键词，或清除当前筛选。" : "点击「新增账号」保存第一条记录。";
-                        action: root.has-filters ? "清除筛选" : "";
+                        description: root.has-filters ? "试试其他关键词，或清除当前筛选。" : "新增第一条账号，或从 Chrome、Edge、Bitwarden、KeePass 批量导入。";
+                        action: root.has-filters ? "清除筛选" : "新增账号";
+                        action-icon: root.has-filters ? root.no-icon : @image-url("../assets/icons/plus.svg");
+                        action-primary: !root.has-filters;
                         action-enabled: !root.busy && !root.ui-blocked;
+                        secondary-action: root.has-filters ? "" : "从 CSV 导入";
+                        secondary-icon: @image-url("../assets/icons/import.svg");
+                        secondary-enabled: !root.busy && !root.ui-blocked;
                         backing: root.wallpaper-caption-fill;
-                        activated => { root.clear-filters(); }
+                        activated => { if (root.has-filters) { root.clear-filters(); } else { root.new-entry(); } }
+                        secondary-activated => { root.choose-csv(); }
                     }
                 }
                 if root.compact && root.status == "": Rectangle {
@@ -902,109 +956,116 @@ export component AppWindow inherits Window {
                 padding: 16px; spacing: 10px;
                 PageHeading {
                     padding-right: 116px;
+                    icon: @image-url("../assets/icons/edit.svg");
                     title: "账号信息";
-                    description: root.edit-is-new ? "" : "保存前会自动生成加密备份。";
+                    description: root.edit-is-new ? "填写并加密保存至本地密码库。" : "保存前会自动生成加密备份。";
                 }
                 editor-view := FormScrollView {
                     vertical-stretch: 1; content-width: self.visible-width;
                     VerticalLayout {
-                        spacing: 8px;
+                        spacing: 10px;
                         padding-right: editor-view.scrollbar-gutter;
-                        Text { text: "名称"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                        edit-name-input := LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-title; placeholder-text: "例如：企业邮箱 / GitHub"; edited => { root.edit-dirty = true; root.activity(); } }
-                        Text { text: "用户名"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-user; placeholder-text: "登录账号、邮箱或手机号"; edited => { root.edit-dirty = true; root.activity(); } }
-                        Text { text: "密码"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            SecretField {
-                                horizontal-stretch: 1;
-                                enabled: !root.ui-blocked;
-                                text <=> root.edit-password;
-                                mask-serial: root.secret-serial;
-                                placeholder-text: "账号密码";
-                                edited => { root.edit-dirty = true; root.activity(); }
-                            }
-                            Button {
-                                icon: @image-url("../assets/icons/sparkles.svg");
-                                text: "生成密码";
-                                label-padding: 11px;
-                                enabled: !root.ui-blocked;
-                                clicked => { root.generate-password(); }
-                            }
-                        }
                         SectionCard {
-                            background: Theme.surface-muted; height: 44px;
-                            HorizontalLayout {
-                                padding: 4px; padding-left: 10px; spacing: 10px; alignment: start;
-                                Text { text: "生成选项"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-                                ComboBox {
-                                    width: 90px; height: Theme.control-height;
-                                    model: ["12 位", "16 位", "20 位"];
-                                    accessible-label: "生成密码长度";
-                                    current-index <=> root.generator-length-choice;
-                                    enabled: !root.ui-blocked;
-                                    selected(value) => { root.activity(); }
+                            VerticalLayout {
+                                padding: 12px; spacing: 6px;
+                                Text { text: "登录凭据"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                                Text { text: "名称"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                edit-name-input := LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-title; placeholder-text: "例如：企业邮箱 / GitHub"; edited => { root.edit-dirty = true; root.activity(); } }
+                                Text { text: "用户名"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-user; placeholder-text: "登录账号、邮箱或手机号"; edited => { root.edit-dirty = true; root.activity(); } }
+                                Text { text: "密码"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    SecretField {
+                                        horizontal-stretch: 1;
+                                        enabled: !root.ui-blocked;
+                                        text <=> root.edit-password;
+                                        mask-serial: root.secret-serial;
+                                        placeholder-text: "账号密码";
+                                        edited => { root.edit-dirty = true; root.activity(); }
+                                    }
+                                    Button {
+                                        icon: @image-url("../assets/icons/sparkles.svg");
+                                        text: "生成密码";
+                                        label-padding: 11px;
+                                        enabled: !root.ui-blocked;
+                                        clicked => { root.generate-password(); }
+                                    }
                                 }
-                                CheckBox { text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                            }
-                        }
-                        SectionCard {
-                            height: 40px;
-                            HorizontalLayout {
-                                padding-left: 12px; padding-right: 12px;
+                                SectionCard {
+                                    background: Theme.surface-muted; height: 44px;
+                                    HorizontalLayout {
+                                        padding: 4px; padding-left: 10px; spacing: 10px; alignment: start;
+                                        Text { text: "生成选项"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                        ComboBox {
+                                            width: 90px; height: Theme.control-height;
+                                            model: ["12 位", "16 位", "20 位"];
+                                            accessible-label: "生成密码长度";
+                                            current-index <=> root.generator-length-choice;
+                                            enabled: !root.ui-blocked;
+                                            selected(value) => { root.activity(); }
+                                        }
+                                        CheckBox { text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                                    }
+                                }
                                 CheckBox { enabled: !root.ui-blocked; text: "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
                             }
                         }
-                        HorizontalLayout {
-                            spacing: 12px;
+                        SectionCard {
                             VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 4px;
-                                alignment: start;
-                                Text { text: "分类"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-category; placeholder-text: "例如：工作 / 内网"; edited => { root.edit-dirty = true; root.activity(); } }
-                                if root.edit-categories.length > 1: ComboBox {
-                                    height: Theme.control-height;
-                                    accessible-label: "选择已有分类";
-                                    model: root.edit-categories;
-                                    current-index <=> root.edit-category-choice;
-                                    enabled: !root.ui-blocked;
-                                    selected(value) => {
-                                        if (self.current-index > 0) { root.edit-category = value; root.edit-dirty = true; root.activity(); }
+                                padding: 12px; spacing: 6px;
+                                Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        alignment: start;
+                                        Text { text: "分类"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-category; placeholder-text: "例如：工作 / 内网"; edited => { root.edit-dirty = true; root.activity(); } }
+                                        if root.edit-categories.length > 1: ComboBox {
+                                            height: Theme.control-height;
+                                            accessible-label: "选择已有分类";
+                                            model: root.edit-categories;
+                                            current-index <=> root.edit-category-choice;
+                                            enabled: !root.ui-blocked;
+                                            selected(value) => {
+                                                if (self.current-index > 0) { root.edit-category = value; root.edit-dirty = true; root.activity(); }
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        alignment: start;
+                                        Text { text: "标签（逗号分隔）"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-tags; placeholder-text: "例如：客户端，VPN"; edited => { root.edit-dirty = true; root.activity(); } }
+                                        if root.edit-tag-options.length > 1: HorizontalLayout {
+                                            spacing: 6px;
+                                            tag-picker := ComboBox {
+                                                height: Theme.control-height;
+                                                min-width: 0px;
+                                                accessible-label: "添加已有标签";
+                                                model: root.edit-tag-options;
+                                                current-index <=> root.edit-tag-choice;
+                                                enabled: !root.ui-blocked;
+                                                selected(value) => { root.activity(); }
+                                            }
+                                            Button {
+                                                text: "添加标签";
+                                                label-padding: 8px;
+                                                enabled: !root.ui-blocked && tag-picker.current-index > 0;
+                                                clicked => { root.append-edit-tag(tag-picker.current-value); root.edit-tag-choice = 0; }
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 4px;
-                                alignment: start;
-                                Text { text: "标签（逗号分隔）"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-tags; placeholder-text: "例如：客户端，VPN"; edited => { root.edit-dirty = true; root.activity(); } }
-                                if root.edit-tag-options.length > 1: HorizontalLayout {
-                                    spacing: 6px;
-                                    tag-picker := ComboBox {
-                                        height: Theme.control-height;
-                                        min-width: 0px;
-                                        accessible-label: "添加已有标签";
-                                        model: root.edit-tag-options;
-                                        current-index <=> root.edit-tag-choice;
-                                        enabled: !root.ui-blocked;
-                                        selected(value) => { root.activity(); }
-                                    }
-                                    Button {
-                                        text: "添加标签";
-                                        label-padding: 8px;
-                                        enabled: !root.ui-blocked && tag-picker.current-index > 0;
-                                        clicked => { root.append-edit-tag(tag-picker.current-value); root.edit-tag-choice = 0; }
-                                    }
-                                }
+                                Text { text: "网址"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-url; placeholder-text: "https://…（支持搜索命中与详情页打开）"; edited => { root.edit-dirty = true; root.activity(); } }
+                                Text { text: "备注"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                TextEdit { enabled: !root.ui-blocked; text <=> root.edit-notes; height: 78px; edited => { root.edit-dirty = true; root.activity(); } }
                             }
                         }
-                        Text { text: "网址"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-url; placeholder-text: "https://…（支持搜索命中与详情页打开）"; edited => { root.edit-dirty = true; root.activity(); } }
-                        Text { text: "备注"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                        TextEdit { enabled: !root.ui-blocked; text <=> root.edit-notes; height: 78px; edited => { root.edit-dirty = true; root.activity(); } }
                     }
                 }
                 if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
@@ -1041,13 +1102,13 @@ export component AppWindow inherits Window {
                 }
                 VerticalLayout {
                     padding: 20px; spacing: 8px;
-                    HorizontalLayout {
-                        spacing: 8px; padding-right: 76px; alignment: start;
-                        Image { source: @image-url("../assets/icons/shield.svg"); colorize: Theme.brand; width: 20px; height: 20px; y: (parent.height - self.height) / 2; }
-                        PageHeading { title: "敏感项验证"; }
+                    PageHeading {
+                        padding-right: 76px;
+                        icon: @image-url("../assets/icons/shield.svg");
+                        title: "敏感项验证";
                     }
                     SectionCard {
-                        background: Theme.surface-muted;
+                        background: Theme.surface;
                         height: 54px;
                         VerticalLayout {
                             padding: 9px; padding-left: 12px; spacing: 3px;
@@ -1056,15 +1117,16 @@ export component AppWindow inherits Window {
                         }
                     }
                     SectionCard {
-                        background: Theme.surface-muted;
-                        height: 44px;
+                        background: Theme.track;
+                        border-color: Theme.line-subtle;
+                        height: 42px;
                         border-radius: 10px;
                         HorizontalLayout {
                             padding: 4px;
                             spacing: 4px;
-                            Button { text: "Windows 密码"; subtle: root.verify-source != 0; selected: root.verify-source == 0; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 0; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
-                            Button { text: "PIN / Hello"; subtle: root.verify-source != 1; selected: root.verify-source == 1; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 1; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
-                            Button { text: "密码库主密码"; subtle: root.verify-source != 2; selected: root.verify-source == 2; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 2; root.focus-search(); } }
+                            SegmentedTab { text: "Windows 密码"; selected: root.verify-source == 0; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 0; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
+                            SegmentedTab { text: "PIN / Hello"; selected: root.verify-source == 1; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 1; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
+                            SegmentedTab { text: "密码库主密码"; selected: root.verify-source == 2; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 2; root.focus-search(); } }
                         }
                     }
                     HorizontalLayout {
@@ -1148,16 +1210,17 @@ export component AppWindow inherits Window {
                 padding: 16px; spacing: 10px;
                 PageHeading {
                     padding-right: 116px;
+                    icon: @image-url("../assets/icons/settings.svg");
                     title: "设置";
                     description: "调整 Keyisle 在此电脑上的使用方式。";
                 }
                 SectionCard {
-                    background: Theme.surface-muted; height: 38px;
+                    background: Theme.track; border-color: Theme.line-subtle; height: 40px; border-radius: 10px;
                     HorizontalLayout {
                         padding: 4px; spacing: 4px;
-                        for label[index] in ["外观", "快捷填充", "安全", "备份与维护", "启动与更新"]: Button {
-                            width: (parent.width - 24px) / 5; height: 30px;
-                            text: label; subtle: true; label-padding: 8px;
+                        for label[index] in ["外观", "快捷填充", "安全", "备份与维护", "启动与更新"]: SegmentedTab {
+                            width: (parent.width - 24px) / 5; height: 32px;
+                            text: label;
                             selected: settings-page.active-section == index;
                             clicked => { settings-page.jump-to-setting(index); }
                         }
@@ -1217,8 +1280,33 @@ export component AppWindow inherits Window {
                                         }
                                         Rectangle {
                                             x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
-                                            background: root.wallpaper-preview-canvas.with-alpha(1 - root.wallpaper-transparency-choice / 100);
+                                            background: root.wallpaper-preview-canvas.with-alpha(1 - root.wallpaper-preview-amount);
                                             accessible-role: none;
+                                        }
+                                        // Miniature UI layer preview matching real control and list text alphas.
+                                        Rectangle {
+                                            x: 12px; y: 12px; width: 160px; height: 18px;
+                                            border-radius: 3px; border-width: 1px; border-color: root.wallpaper-preview-line;
+                                            background: root.wallpaper-preview-surface.with-alpha(1 - root.wallpaper-preview-amount * 0.4);
+                                            accessible-role: none;
+                                            Rectangle { x: 6px; y: 7px; width: 52px; height: 4px; border-radius: 2px; background: root.wallpaper-preview-ink.with-alpha(0.45); accessible-role: none; }
+                                        }
+                                        Rectangle {
+                                            x: 12px; y: 36px; width: 160px; height: 22px;
+                                            border-radius: 4px; border-width: 1px; border-color: root.wallpaper-preview-line;
+                                            background: root.wallpaper-preview-surface.with-alpha(1 - root.wallpaper-preview-amount * 0.1);
+                                            accessible-role: none;
+                                            Rectangle { x: 1px; y: 4px; width: 2.5px; height: 14px; border-radius: 1px; background: Theme.brand; accessible-role: none; }
+                                            Rectangle { x: 9px; y: 6px; width: 64px; height: 4px; border-radius: 2px; background: root.wallpaper-preview-ink.with-alpha(0.8); accessible-role: none; }
+                                            Rectangle { x: 9px; y: 13px; width: 42px; height: 3px; border-radius: 1.5px; background: root.wallpaper-preview-ink.with-alpha(0.4); accessible-role: none; }
+                                        }
+                                        Rectangle {
+                                            x: 12px; y: 62px; width: 160px; height: 20px;
+                                            border-radius: 4px; border-width: 1px; border-color: root.wallpaper-preview-line;
+                                            background: root.wallpaper-preview-surface.with-alpha(1 - root.wallpaper-preview-amount * 0.1);
+                                            accessible-role: none;
+                                            Rectangle { x: 9px; y: 5px; width: 54px; height: 4px; border-radius: 2px; background: root.wallpaper-preview-ink.with-alpha(0.75); accessible-role: none; }
+                                            Rectangle { x: 9px; y: 12px; width: 36px; height: 3px; border-radius: 1.5px; background: root.wallpaper-preview-ink.with-alpha(0.35); accessible-role: none; }
                                         }
                                     }
                                     VerticalLayout {
@@ -1376,6 +1464,7 @@ export component AppWindow inherits Window {
                 padding: 16px; spacing: 10px;
                 PageHeading {
                     padding-right: 116px;
+                    icon: @image-url("../assets/icons/shield.svg");
                     title: "主密码与本地备份";
                     description: "修改主密码并同步加密本地自动备份";
                 }
@@ -1503,6 +1592,7 @@ export component AppWindow inherits Window {
                     padding: 16px; spacing: 10px;
                     PageHeading {
                         padding-right: 116px;
+                        icon: @image-url("../assets/icons/archive.svg");
                         title: "备份管理";
                         description: "共 " + root.backup-rows.length + " 份 · 恢复为独立副本";
                     }
@@ -1628,7 +1718,11 @@ export component AppWindow inherits Window {
             }
             VerticalLayout {
                 padding: 20px; spacing: 10px;
-                PageHeading { title: root.reset-incomplete ? "继续完成还原" : "一键还原"; }
+                PageHeading {
+                    icon: @image-url("../assets/icons/trash.svg");
+                    danger: true;
+                    title: root.reset-incomplete ? "继续完成还原" : "一键还原";
+                }
                 SectionCard {
                     background: Theme.danger-soft;
                     border-color: Theme.danger-line;
@@ -1654,6 +1748,134 @@ export component AppWindow inherits Window {
         }
     }
 
+    if !root.compact: Rectangle {
+        property <int> focus-request: root.csv-focus-serial;
+        changed focus-request => { if (self.visible && !root.csv-importing) { csv-close.focus(); } }
+        visible: root.csv-open;
+        changed visible => { if (self.visible) { csv-close.focus(); } }
+        width: parent.width; height: parent.height;
+        background: Theme.dark ? #00000099 : #18343155;
+        TouchArea {}
+        Surface {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: min(516px, parent.width - 48px); height: max(264px, csv-content.preferred-height);
+            accessible-role: groupbox; accessible-label: "导入 CSV 预览";
+            FocusScope {
+                capture-key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        if (!root.csv-importing) { root.cancel-csv(); }
+                        return accept;
+                    }
+                    if (event.text == Key.Tab) {
+                        if (root.csv-importing) { return accept; }
+                        if (root.csv-ambiguous) {
+                            root.csv-fmt-focus = Math.mod(root.csv-fmt-focus + (event.modifiers.shift ? 2 : 1), 3);
+                            if (root.csv-fmt-focus == 0) { csv-close.focus(); }
+                        } else {
+                            if (csv-close.focused && csv-apply.enabled) { csv-apply.focus(); } else { csv-close.focus(); }
+                        }
+                        return accept;
+                    }
+                    return reject;
+                }
+                csv-content := VerticalLayout {
+                    padding: 20px; spacing: 11px;
+                    PageHeading {
+                        icon: @image-url("../assets/icons/import.svg");
+                        title: "导入 CSV";
+                        description: "从 Chrome、Edge、Bitwarden 或 KeePass 批量迁移账号。";
+                    }
+                    if root.csv-loading || root.csv-importing: SectionCard {
+                        background: Theme.surface-muted; height: 64px;
+                        Text {
+                            text: root.csv-importing ? "正在创建加密备份并导入账号…" : "正在识别账号…";
+                            font-size: 13.5px; font-weight: 600; color: Theme.text;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                    }
+                    if !root.csv-loading && !root.csv-importing && root.csv-ambiguous: SectionCard {
+                        property <int> focus-target: root.csv-fmt-focus;
+                        changed focus-target => {
+                            if (self.focus-target == 1) { csv-fmt-rfc.focus(); }
+                            else if (self.focus-target == 2) { csv-fmt-legacy.focus(); }
+                        }
+                        background: Theme.warning-soft;
+                        border-color: Theme.warning-line;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            Text {
+                                text: "检测到 KeePass 导出存在反斜杠转义歧义，请按实际导出格式选择后再生成预览（标准 RFC 保留 \\\\，KeePass 1.x 格式会将 \\\\ 还原为 \\）：";
+                                font-size: 12.5px; font-weight: 600; color: Theme.warning; wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                csv-fmt-rfc := Button {
+                                    horizontal-stretch: 1;
+                                    text: "标准 CSV（RFC 双引号转义）";
+                                    label-padding: 10px;
+                                    clicked => { root.choose-csv-format(0); }
+                                }
+                                csv-fmt-legacy := Button {
+                                    horizontal-stretch: 1;
+                                    text: "KeePass CSV (1.x) 反斜杠转义";
+                                    label-padding: 10px;
+                                    clicked => { root.choose-csv-format(1); }
+                                }
+                            }
+                        }
+                    }
+                    if !root.csv-loading && !root.csv-importing && !root.csv-ambiguous && root.csv-message == "": Rectangle {
+                        height: 64px;
+                        accessible-role: text;
+                        accessible-label: "可导入 " + root.csv-count + " 条   ·   重复 " + root.csv-duplicates + " 条   ·   不适用 " + root.csv-skipped + " 条";
+                        HorizontalLayout {
+                            spacing: 8px;
+                            SectionCard {
+                                horizontal-stretch: 1; background: Theme.surface-muted; clip: true;
+                                if root.csv-count > 0: Rectangle { x: 0px; y: 0px; width: parent.width; height: 2.5px; background: Theme.brand; accessible-role: none; }
+                                VerticalLayout {
+                                    padding: 8px; spacing: 2px; alignment: center;
+                                    Text { text: root.csv-count; font-family: "Consolas"; font-size: 20px; font-weight: 700; color: root.csv-count > 0 ? Theme.brand : Theme.muted; horizontal-alignment: center; accessible-role: none; }
+                                    Text { text: "可导入"; font-size: 11.5px; color: Theme.muted; horizontal-alignment: center; accessible-role: none; }
+                                }
+                            }
+                            SectionCard {
+                                horizontal-stretch: 1; background: Theme.surface-muted;
+                                VerticalLayout {
+                                    padding: 8px; spacing: 2px; alignment: center;
+                                    Text { text: root.csv-duplicates; font-family: "Consolas"; font-size: 20px; font-weight: 700; color: Theme.ink; horizontal-alignment: center; accessible-role: none; }
+                                    Text { text: "重复跳过"; font-size: 11.5px; color: Theme.muted; horizontal-alignment: center; accessible-role: none; }
+                                }
+                            }
+                            SectionCard {
+                                horizontal-stretch: 1; background: Theme.surface-muted;
+                                VerticalLayout {
+                                    padding: 8px; spacing: 2px; alignment: center;
+                                    Text { text: root.csv-skipped; font-family: "Consolas"; font-size: 20px; font-weight: 700; color: root.csv-skipped > 0 ? Theme.warning : Theme.muted; horizontal-alignment: center; accessible-role: none; }
+                                    Text { text: "不适用"; font-size: 11.5px; color: Theme.muted; horizontal-alignment: center; accessible-role: none; }
+                                }
+                            }
+                        }
+                    }
+                    if root.csv-message != "": StatusBanner { text: root.csv-message; }
+                    Text { text: "同名同用户名的账号（同一站点）会跳过。确认后先创建一次加密备份。原 CSV 文件含明文密码，由你自行保管。"; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    Rectangle { vertical-stretch: 1; min-height: 0px; }
+                    Rectangle { height: 1px; background: Theme.line-subtle; }
+                    HorizontalLayout {
+                        spacing: 8px; alignment: end;
+                        csv-close := Button { text: "取消导入"; enabled: !root.csv-importing; clicked => { root.cancel-csv(); } }
+                        csv-apply := Button {
+                            text: root.csv-importing ? "正在导入…" : "备份并导入";
+                            primary: true;
+                            enabled: !root.csv-loading && !root.csv-importing && !root.csv-ambiguous && root.csv-count > 0;
+                            clicked => { root.confirm-csv(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ==================== 9. CONTEXT MENU ====================
     if root.context-open: Rectangle {
         width: parent.width; height: parent.height;
@@ -1670,12 +1892,20 @@ export component AppWindow inherits Window {
         visible: root.context-open;
         x: min(max(0px, root.context-x * 1px), max(0px, root.width - self.width - 8px));
         y: min(max(0px, root.context-y * 1px), max(0px, root.height - self.height - 8px));
-        width: 184px; height: root.context-has-record ? 138px : 40px;
+        width: root.compact ? 180px : 204px; height: root.context-has-record ? 182px : 40px;
         key-pressed(event) => {
             if (event.text == Key.Escape) { root.context-open = false; root.focus-search(); return accept; }
-            if (event.text == Key.DownArrow || event.text == Key.Tab) { root.context-index = root.context-has-record ? Math.mod(root.context-index + 1,4) : 2; return accept; }
-            if (event.text == Key.UpArrow) { root.context-index = root.context-has-record ? Math.mod(root.context-index + 3,4) : 2; return accept; }
-            if (event.text == Key.Return) { root.context-action(root.context-index); return accept; }
+            if (event.text == Key.DownArrow || event.text == Key.Tab) { root.context-index = root.context-has-record ? Math.mod(root.context-index + 1, 5) : 3; return accept; }
+            if (event.text == Key.UpArrow) { root.context-index = root.context-has-record ? Math.mod(root.context-index + 4, 5) : 3; return accept; }
+            if (event.text == Key.Return) {
+                root.context-action(
+                    root.context-index == 0 ? 3
+                    : root.context-index == 1 ? 0
+                    : root.context-index == 2 ? 4
+                    : root.context-index == 3 ? 2 : 1
+                );
+                return accept;
+            }
             return reject;
         }
         Rectangle {
@@ -1683,10 +1913,13 @@ export component AppWindow inherits Window {
             accessible-role: groupbox; accessible-label: "账号右键菜单";
             VerticalLayout {
                 padding: 4px; spacing: 2px;
-                if root.context-has-record: Button { text: "编辑账号"; menu: true; selected: root.context-index == 0; entered => { root.context-index = 0; } clicked => { root.context-action(0); } }
-                if root.context-has-record: Button { text: "删除账号"; menu: true; danger: true; selected: root.context-index == 1; entered => { root.context-index = 1; } clicked => { root.context-action(1); } }
-                Button { text: "新增账号"; menu: true; selected: root.context-index == 2; entered => { root.context-index = 2; } clicked => { root.context-action(2); } }
-                if root.context-has-record: Button { text: "查看详情"; menu: true; selected: root.context-index == 3; entered => { root.context-index = 3; } clicked => { root.context-action(3); } }
+                if root.context-has-record: Button { icon: @image-url("../assets/icons/eye.svg"); text: "查看详情"; shortcut: root.compact ? "" : "Alt+Enter"; menu: true; selected: root.context-index == 0; entered => { root.context-index = 0; } clicked => { root.context-action(3); } }
+                if root.context-has-record: Button { icon: @image-url("../assets/icons/edit.svg"); text: "编辑账号"; shortcut: root.compact ? "" : "F2"; menu: true; selected: root.context-index == 1; entered => { root.context-index = 1; } clicked => { root.context-action(0); } }
+                if root.context-has-record: Button { icon: @image-url("../assets/icons/pin.svg"); text: root.context-pinned ? "取消置顶" : "置顶账号"; menu: true; selected: root.context-index == 2; entered => { root.context-index = 2; } clicked => { root.context-action(4); } }
+                if root.context-has-record: Rectangle { height: 5px; Rectangle { y: 2px; x: 6px; width: parent.width - 12px; height: 1px; background: Theme.line-subtle; } }
+                Button { icon: @image-url("../assets/icons/plus.svg"); text: "新增账号"; menu: true; selected: root.context-index == 3; entered => { root.context-index = 3; } clicked => { root.context-action(2); } }
+                if root.context-has-record: Rectangle { height: 5px; Rectangle { y: 2px; x: 6px; width: parent.width - 12px; height: 1px; background: Theme.line-subtle; } }
+                if root.context-has-record: Button { icon: @image-url("../assets/icons/trash.svg"); text: "删除账号"; menu: true; danger: true; selected: root.context-index == 4; entered => { root.context-index = 4; } clicked => { root.context-action(1); } }
             }
         }
     }
@@ -1973,9 +2206,9 @@ export component AppWindow inherits Window {
         background: root.accounts-visible ? root.wallpaper-caption-fill : transparent;
         HorizontalLayout {
             spacing: 0px;
-            WindowControl { kind: 0; label: "最小化窗口"; enabled: !root.discard-open; clicked => { root.minimize-window(); } }
-            if root.unlocked && !root.fixed-page: WindowControl { kind: 1; maximized: root.is-maximized; nc-hovered: root.max-hovered; label: "最大化或还原窗口"; enabled: !root.discard-open; clicked => { root.maximize-window(); } }
-            WindowControl { kind: 2; label: "关闭窗口"; enabled: !root.working && !root.discard-open; clicked => { root.cancel(); } }
+            WindowControl { kind: 0; label: "最小化窗口"; enabled: !root.discard-open && !root.csv-open; clicked => { root.minimize-window(); } }
+            if root.unlocked && !root.fixed-page: WindowControl { kind: 1; maximized: root.is-maximized; nc-hovered: root.max-hovered; label: "最大化或还原窗口"; enabled: !root.discard-open && !root.csv-open; clicked => { root.maximize-window(); } }
+            WindowControl { kind: 2; label: "关闭窗口"; enabled: !root.working && !root.discard-open && !root.csv-open; clicked => { root.cancel(); } }
         }
     }
     if root.app-menu-open: Rectangle {
@@ -1984,20 +2217,22 @@ export component AppWindow inherits Window {
     }
     app-menu := FocusScope {
         visible: root.app-menu-open;
-        x: root.app-menu-right - self.width; y: root.app-menu-top - self.height - 6px; width: 180px; height: 108px;
+        x: root.app-menu-right - self.width; y: root.app-menu-top - self.height - 6px; width: 184px; height: 147px;
         key-pressed(event) => {
             if (event.text == Key.Escape) { root.app-menu-open = false; root.focus-search(); return accept; }
-            if (event.text == Key.Tab || event.text == Key.DownArrow || event.text == Key.UpArrow) { root.app-menu-index = Math.mod(root.app-menu-index + (event.text == Key.UpArrow ? 2 : 1),3); return accept; }
-            if (event.text == Key.Return) { root.app-menu-open = false; if (root.app-menu-index == 0) { root.cancel(); } else if (root.app-menu-index == 1) { root.exit-app(); } else { root.open-about(); } return accept; }
+            if (event.text == Key.Tab || event.text == Key.DownArrow || event.text == Key.UpArrow) { root.app-menu-index = Math.mod(root.app-menu-index + (event.text == Key.UpArrow ? 3 : 1), 4); return accept; }
+            if (event.text == Key.Return) { root.app-menu-open = false; if (root.app-menu-index == 0) { root.choose-csv(); } else if (root.app-menu-index == 1) { root.open-about(); } else if (root.app-menu-index == 2) { root.cancel(); } else { root.exit-app(); } return accept; }
             return reject;
         }
         Surface {
             border-radius: 8px; border-color: Theme.window-line;
             VerticalLayout {
                 padding: 4px; spacing: 2px;
-                Button { text: "收起到托盘"; menu: true; selected: root.app-menu-index == 0; entered => { root.app-menu-index = 0; } clicked => { root.app-menu-open = false; root.cancel(); } }
-                Button { text: "退出程序"; menu: true; selected: root.app-menu-index == 1; entered => { root.app-menu-index = 1; } clicked => { root.app-menu-open = false; root.exit-app(); } }
-                Button { text: "关于 Keyisle"; menu: true; selected: root.app-menu-index == 2; entered => { root.app-menu-index = 2; } clicked => { root.app-menu-open = false; root.open-about(); } }
+                Button { icon: @image-url("../assets/icons/import.svg"); text: "导入 CSV"; menu: true; selected: root.app-menu-index == 0; entered => { root.app-menu-index = 0; } clicked => { root.app-menu-open = false; root.choose-csv(); } }
+                Button { icon: @image-url("../assets/icons/info.svg"); text: "关于 Keyisle"; menu: true; selected: root.app-menu-index == 1; entered => { root.app-menu-index = 1; } clicked => { root.app-menu-open = false; root.open-about(); } }
+                Rectangle { height: 5px; Rectangle { y: 2px; x: 6px; width: parent.width - 12px; height: 1px; background: Theme.line-subtle; } }
+                Button { icon: @image-url("../assets/window/minimize.svg"); text: "收起到托盘"; menu: true; selected: root.app-menu-index == 2; entered => { root.app-menu-index = 2; } clicked => { root.app-menu-open = false; root.cancel(); } }
+                Button { icon: @image-url("../assets/window/close.svg"); text: "退出程序"; menu: true; selected: root.app-menu-index == 3; entered => { root.app-menu-index = 3; } clicked => { root.app-menu-open = false; root.exit-app(); } }
             }
         }
     }

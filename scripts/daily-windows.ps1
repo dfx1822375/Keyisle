@@ -216,4 +216,7 @@ if (-not $LayoutOnly) {
  & "$PSHOME\powershell.exe" -NoProfile -Sta -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'wallpaper-windows.ps1') `
      -ExePath $ExePath -DataDir (Join-Path $DataDir 'wallpaper-regression')
  Assert ($LASTEXITCODE -eq 0) 'Daily wallpaper regression failed'
+ & "$PSHOME\powershell.exe" -NoProfile -Sta -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'migration-windows.ps1') `
+     -ExePath $ExePath -DataDir (Join-Path $DataDir 'migration-regression')
+ Assert ($LASTEXITCODE -eq 0) 'Daily migration regression failed'
 }

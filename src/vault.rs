@@ -1,7 +1,7 @@
 //! Local SQLCipher storage. No UI strings or Windows paths belong in this module.
 use rusqlite::{Connection, OpenFlags, params};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     path::{Path, PathBuf},
     time::Duration,
@@ -9,6 +9,7 @@ use std::{
 use zeroize::Zeroizing;
 
 type Result<T> = std::result::Result<T, String>;
+pub const MAX_PINS: usize = 5;
 pub const MASTER_REJECTED: &str = "主密码不正确，或无法解密密码库。";
 const APP_ID: i32 = 0x504D4752;
 
@@ -35,6 +36,7 @@ pub struct Summary {
     pub sensitive: bool,
     pub url: String,
     pub last_used: i64,
+    pub pinned: bool,
 }
 
 #[derive(Clone)]
@@ -136,6 +138,111 @@ pub struct Vault {
 
 fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     value.map_err(|_| "密码库操作失败；请检查主密码、文件完整性和磁盘权限。".into())
+}
+
+const INSERT_CREDENTIAL: &str = "INSERT INTO credentials(title,username,password,category,tags,url,notes,sensitive) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)";
+
+fn insert_values(record: &Credential) -> [&dyn rusqlite::ToSql; 8] {
+    [
+        &record.title,
+        &record.username,
+        &*record.password,
+        &record.category,
+        &record.tags,
+        &record.url,
+        &record.notes,
+        &record.sensitive,
+    ]
+}
+
+fn validate_record(record: &Credential) -> Result<()> {
+    if record.title.trim().is_empty() {
+        return Err("名称不能为空。".into());
+    }
+    if [
+        &record.title,
+        &record.username,
+        &record.password,
+        &record.category,
+        &record.tags,
+        &record.url,
+        &record.notes,
+    ]
+    .iter()
+    .any(|s| s.len() > 65536 || s.contains('\0'))
+    {
+        return Err("字段过长或包含空字符。".into());
+    }
+    Ok(())
+}
+
+fn import_host(url: &str) -> Option<String> {
+    crate::search::web_host(url).map(|host| host.to_lowercase().trim_start_matches("www.").to_owned())
+}
+
+#[derive(Default)]
+struct ImportKeyBucket {
+    has_unscoped: bool,
+    hosts: HashSet<String>,
+}
+
+/// Retain every existing vault record first so dedup never depends on DB row order.
+#[derive(Default)]
+struct ImportKeys(HashMap<(String, String), ImportKeyBucket>);
+
+impl ImportKeys {
+    fn load(conn: &Connection) -> Result<Self> {
+        let mut query = db(conn.prepare("SELECT title,username,url FROM credentials"))?;
+        let rows = db(query.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        }))?;
+        let mut keys = Self::default();
+        for row in rows {
+            let (title, user, url) = db(row)?;
+            keys.record_existing(&title, &user, &url);
+        }
+        Ok(keys)
+    }
+
+    fn record_existing(&mut self, title: &str, user: &str, url: &str) {
+        let bucket = self
+            .0
+            .entry((title.trim().to_lowercase(), user.trim().to_lowercase()))
+            .or_default();
+        match import_host(url) {
+            Some(host) => {
+                bucket.hosts.insert(host);
+            }
+            None => bucket.has_unscoped = true,
+        }
+    }
+
+    /// Returns false when the candidate matches an existing or previously accepted entry.
+    fn insert(&mut self, title: &str, user: &str, url: &str) -> bool {
+        let host = import_host(url);
+        let bucket = self
+            .0
+            .entry((title.trim().to_lowercase(), user.trim().to_lowercase()))
+            .or_default();
+        let duplicate = match &host {
+            None => bucket.has_unscoped || !bucket.hosts.is_empty(),
+            Some(h) => bucket.has_unscoped || bucket.hosts.contains(h),
+        };
+        if duplicate {
+            return false;
+        }
+        match host {
+            Some(h) => {
+                bucket.hosts.insert(h);
+            }
+            None => bucket.has_unscoped = true,
+        }
+        true
+    }
 }
 
 impl Vault {
@@ -246,7 +353,7 @@ impl Vault {
     }
 
     fn ensure_usage(&self) -> Result<()> {
-        db(self.conn.execute_batch("CREATE TABLE IF NOT EXISTS usage (credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0)); CREATE TABLE IF NOT EXISTS application_usage (application TEXT NOT NULL, credential_id INTEGER NOT NULL REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0), PRIMARY KEY(application,credential_id));"))
+        db(self.conn.execute_batch("CREATE TABLE IF NOT EXISTS usage (credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0)); CREATE TABLE IF NOT EXISTS application_usage (application TEXT NOT NULL, credential_id INTEGER NOT NULL REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0), PRIMARY KEY(application,credential_id)); CREATE TABLE IF NOT EXISTS credential_pins (credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE);"))
     }
 
     pub fn record_used(&mut self, id: i64) -> Result<()> {
@@ -351,7 +458,7 @@ impl Vault {
 
     pub fn list(&self) -> Result<Vec<Summary>> {
         let mut statement = db(self.conn.prepare(
-            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0) FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id ORDER BY c.title,c.id",
+            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0),p.credential_id IS NOT NULL FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id LEFT JOIN credential_pins p ON p.credential_id=c.id ORDER BY c.title,c.id",
         ))?;
         let rows = db(statement.query_map([], |r| {
             Ok(Summary {
@@ -363,6 +470,7 @@ impl Vault {
                 sensitive: r.get(5)?,
                 url: r.get(6)?,
                 last_used: r.get(7)?,
+                pinned: r.get(8)?,
             })
         }))?;
         db(rows.collect())
@@ -395,24 +503,62 @@ impl Vault {
         ))
     }
 
-    pub fn save(&mut self, record: &Credential) -> Result<i64> {
-        if record.title.trim().is_empty() {
-            return Err("名称不能为空。".into());
-        }
-        if [
-            &record.title,
-            &record.username,
-            &record.password,
-            &record.category,
-            &record.tags,
-            &record.url,
-            &record.notes,
-        ]
-        .iter()
-        .any(|s| s.len() > 65536 || s.contains('\0'))
+    pub fn preview_import(
+        &self,
+        mut import: crate::csv_import::Import,
+    ) -> Result<crate::csv_import::Import> {
+        let mut keys = ImportKeys::load(&self.conn)?;
+        import.records.retain(|record| {
+            let unique = keys.insert(&record.title, &record.username, &record.url);
+            import.duplicates += usize::from(!unique);
+            unique
+        });
+        Ok(import)
+    }
+
+    pub fn import_many(&mut self, records: &[Credential]) -> Result<usize> {
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;
+        let mut keys = ImportKeys::load(&tx)?;
+        let mut count = 0;
         {
-            return Err("字段过长或包含空字符。".into());
+            let mut insert = db(tx.prepare(INSERT_CREDENTIAL))?;
+            for record in records {
+                validate_record(record)?;
+                if keys.insert(&record.title, &record.username, &record.url) {
+                    db(insert.execute(insert_values(record)))?;
+                    count += 1;
+                }
+            }
         }
+        db(tx.commit())?;
+        Ok(count)
+    }
+
+    pub fn toggle_pin(&mut self, id: i64) -> Result<bool> {
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;
+        let pinned =
+            db(tx.execute("DELETE FROM credential_pins WHERE credential_id=?1", [id]))? == 0;
+        if pinned {
+            let count: i64 =
+                db(tx.query_row("SELECT count(*) FROM credential_pins", [], |row| row.get(0)))?;
+            if count >= MAX_PINS as i64 {
+                return Err(format!("最多置顶 {MAX_PINS} 个账号，请先取消一个置顶。"));
+            }
+            db(tx.execute(
+                "INSERT INTO credential_pins(credential_id) VALUES(?1)",
+                [id],
+            ))?;
+        }
+        db(tx.commit())?;
+        Ok(pinned)
+    }
+
+    pub fn save(&mut self, record: &Credential) -> Result<i64> {
+        validate_record(record)?;
         let tx = db(self.conn.transaction())?;
         let values = params![
             record.title,
@@ -426,8 +572,7 @@ impl Vault {
             record.id
         ];
         let id = if record.id == 0 {
-            db(tx.execute("INSERT INTO credentials(title,username,password,category,tags,url,notes,sensitive) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
-                params![record.title, record.username, record.password.as_str(), record.category, record.tags, record.url, record.notes, record.sensitive]))?;
+            db(tx.execute(INSERT_CREDENTIAL, insert_values(record)))?;
             tx.last_insert_rowid()
         } else {
             let changed = db(tx.execute("UPDATE credentials SET title=?1,username=?2,password=?3,category=?4,tags=?5,url=?6,notes=?7,sensitive=?8 WHERE id=?9", values))?;
@@ -499,6 +644,72 @@ impl Vault {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn import_keys_ignore_username_case_keep_distinct_sites_and_ignore_existing_order() {
+        let mut keys = super::ImportKeys::default();
+        assert!(keys.insert("Admin", "root", "https://a.example"));
+        assert!(!keys.insert("admin", "ROOT", "a.example/login"));
+        assert!(keys.insert("Admin", "root", "https://b.example"));
+        assert!(!keys.insert("Admin", "root", ""));
+        assert!(keys.insert("Mail", "Alice@Example.com", ""));
+        assert!(!keys.insert("mail", "alice@example.com", "https://mail.example"));
+
+        let mut order_a = super::ImportKeys::default();
+        order_a.record_existing("Admin", "root", "https://a.example");
+        order_a.record_existing("Admin", "root", "");
+        let mut order_b = super::ImportKeys::default();
+        order_b.record_existing("Admin", "root", "");
+        order_b.record_existing("Admin", "root", "https://a.example");
+        assert_eq!(
+            order_a.insert("Admin", "root", "https://b.example"),
+            order_b.insert("Admin", "root", "https://b.example")
+        );
+        assert!(!order_a.insert("Admin", "root", "https://b.example"));
+    }
+
+    #[test]
+    fn pins_persist_and_batch_insert_rolls_back_on_validation_error() {
+        let root = std::env::temp_dir().join(format!("pins-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("vault.db");
+        let master = "Pin-Test-Only!2026";
+        let mut vault = super::Vault::create(&path, master).unwrap();
+        let entry = |title: String| super::Credential {
+            title,
+            ..Default::default()
+        };
+        assert!(
+            vault
+                .import_many(&[entry("Would import".into()), entry("".into())])
+                .is_err()
+        );
+        assert!(vault.list().unwrap().is_empty());
+        let ids: Vec<_> = (0..6)
+            .map(|i| vault.save(&entry(i.to_string())).unwrap())
+            .collect();
+        for id in &ids[..super::MAX_PINS] {
+            assert!(vault.toggle_pin(*id).unwrap());
+        }
+        assert!(vault.toggle_pin(ids[5]).is_err());
+        drop(vault);
+        let mut vault = super::Vault::open(&path, master).unwrap();
+        assert_eq!(
+            vault
+                .list()
+                .unwrap()
+                .iter()
+                .filter(|record| record.pinned)
+                .count(),
+            super::MAX_PINS
+        );
+        assert!(!vault.toggle_pin(ids[1]).unwrap());
+        assert!(vault.toggle_pin(ids[5]).unwrap());
+        vault.delete(ids[0]).unwrap();
+        assert!(vault.toggle_pin(ids[1]).unwrap());
+        drop(vault);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn batch_delete_rolls_back_when_an_id_is_missing() {
         let root = std::env::temp_dir().join(format!("batch-delete-test-{}", std::process::id()));
@@ -675,6 +886,7 @@ mod tests {
             sensitive: false,
             url: String::new(),
             last_used: 0,
+            pinned: false,
         };
         assert!(row.matches(" ATRUST 客户端 ", "工作", "VPN"));
         assert!(!row.matches("", "个人", ""));

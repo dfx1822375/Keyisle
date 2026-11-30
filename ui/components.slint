@@ -10,7 +10,11 @@ export global Theme {
     out property <length> control-height: 36px;
     out property <length> control-radius: 8px;
     out property <color> surface: dark ? #1c2430 : #ffffff;
+    out property <color> surface-raised: dark ? #232e3d : #ffffff;
     out property <color> surface-muted: dark ? #161c26 : #eaeff3;
+    out property <color> track: dark ? #10151c : #e5ecf0;
+    out property <color> kbd-edge: dark ? #46576b : #c2cfd8;
+    out property <color> card-line: dark ? #2f3c4c : #dbe5ea;
     out property <color> window-line: dark ? #627080 : #a7b5be;
     out property <string> match-color: dark ? "#ffc17a" : "#a43d00";
     out property <color> ink: dark ? #eaf0f6 : scheme == 1 ? #172d4b : scheme == 2 ? #302342 : scheme == 3 ? #282e36 : #192d2b;
@@ -47,9 +51,9 @@ export component Surface inherits Rectangle {
 
 export component SectionCard inherits Rectangle {
     background: Theme.surface;
-    border-radius: Theme.control-radius;
+    border-radius: 10px;
     border-width: 1px;
-    border-color: Theme.line-subtle;
+    border-color: Theme.card-line;
     @children
 }
 
@@ -70,10 +74,10 @@ export component StrengthMeter inherits HorizontalLayout {
     height: 24px;
     spacing: 8px;
     HorizontalLayout {
-        width: 58px; spacing: 4px;
+        width: 66px; spacing: 5px;
         for segment in 3: Rectangle {
-            height: 4px; y: (parent.height - self.height) / 2;
-            border-radius: 2px;
+            height: 5px; y: (parent.height - self.height) / 2;
+            border-radius: 2.5px;
             background: segment < root.hint.level ? root.tone : Theme.line;
         }
     }
@@ -83,12 +87,36 @@ export component StrengthMeter inherits HorizontalLayout {
     }
 }
 
-export component PageHeading inherits VerticalLayout {
+export component PageHeading inherits HorizontalLayout {
     in property <string> title;
     in property <string> description;
-    spacing: 3px;
-    Text { text: root.title; color: Theme.ink; font-size: 20px; font-weight: 700; }
-    if root.description != "": Text { text: root.description; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+    in property <image> icon;
+    in property <bool> danger;
+    spacing: root.icon.width > 0 ? 11px : 0px;
+    alignment: start;
+    if root.icon.width > 0: Rectangle {
+        width: 34px;
+        height: 34px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 9px;
+        background: root.danger ? Theme.danger-soft : Theme.selection;
+        border-width: 1px;
+        border-color: root.danger ? Theme.danger-line : Theme.selection-line;
+        accessible-role: none;
+        Image {
+            width: 16px;
+            height: 16px;
+            source: root.icon;
+            colorize: root.danger ? Theme.danger : Theme.brand;
+        }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        alignment: center;
+        horizontal-stretch: 1;
+        Text { text: root.title; color: Theme.ink; font-size: 20px; font-weight: 700; }
+        if root.description != "": Text { text: root.description; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+    }
 }
 
 export component ListCaption inherits Rectangle {
@@ -124,9 +152,16 @@ export component KeyHint inherits Rectangle {
             border-radius: 5px;
             border-width: 1px;
             border-color: Theme.line;
-            background: Theme.canvas;
+            background: Theme.surface-raised;
+            clip: true;
+            Rectangle {
+                x: 0px; y: parent.height - 2px; width: parent.width; height: 2px;
+                background: Theme.kbd-edge;
+                accessible-role: none;
+            }
             shortcut := Text {
-                text: root.keys; font-family: "Consolas"; font-size: 12px; font-weight: 600; color: Theme.ink;
+                y: -0.5px;
+                text: root.keys; font-family: "Consolas"; font-size: 11.5px; font-weight: 600; color: Theme.ink;
                 horizontal-alignment: center; vertical-alignment: center;
             }
         }
@@ -167,6 +202,58 @@ export component SensitiveBadge inherits Rectangle {
     }
 }
 
+export component PinBadge inherits Rectangle {
+    width: 46px;
+    height: 19px;
+    horizontal-stretch: 0;
+    border-radius: 5px;
+    background: Theme.selection;
+    border-width: 1px;
+    border-color: Theme.selection-line;
+    accessible-role: none;
+    HorizontalLayout {
+        padding-left: 5px;
+        padding-right: 5px;
+        spacing: 3px;
+        alignment: center;
+        Image {
+            width: 11px;
+            height: 11px;
+            y: (parent.height - self.height) / 2;
+            source: @image-url("../assets/icons/pin.svg");
+            colorize: Theme.brand;
+        }
+        Text {
+            text: "置顶";
+            font-size: 10.5px;
+            font-weight: 600;
+            color: Theme.brand;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+export component MatchBadge inherits Rectangle {
+    width: 54px;
+    height: 19px;
+    horizontal-stretch: 0;
+    border-radius: 5px;
+    background: Theme.surface-muted;
+    border-width: 1px;
+    border-color: Theme.line;
+    accessible-role: none;
+    Text {
+        text: "当前窗口";
+        font-size: 10.5px;
+        font-weight: 600;
+        color: Theme.brand;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
 export component StatusBanner inherits Rectangle {
     in property <string> text;
     in property <bool> success;
@@ -177,10 +264,19 @@ export component StatusBanner inherits Rectangle {
     border-width: 1px;
     background: root.success ? Theme.success-soft : Theme.warning-soft;
     border-color: root.success ? Theme.success-line : Theme.warning-line;
+    Rectangle {
+        x: 4px;
+        y: 5px;
+        width: 3px;
+        height: parent.height - 10px;
+        border-radius: 1.5px;
+        background: root.success ? Theme.success : Theme.warning;
+        accessible-role: none;
+    }
     message := Text {
-        x: 12px;
+        x: 15px;
         y: (parent.height - self.height) / 2;
-        width: parent.width - 24px;
+        width: parent.width - 27px;
         text: root.text;
         wrap: word-wrap;
         font-size: root.compact ? 12px : 13px;
@@ -188,9 +284,68 @@ export component StatusBanner inherits Rectangle {
     }
 }
 
+export component SegmentedTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    private property <bool> key-held;
+    forward-focus: focus-scope;
+    border-radius: 7px;
+    border-width: focus-scope.has-focus && root.enabled ? 1.5px : root.selected ? 1px : 0px;
+    border-color: focus-scope.has-focus && root.enabled ? Theme.brand : Theme.card-line;
+    background: root.selected ? Theme.surface-raised : pointer.has-hover && root.enabled ? Theme.hover : transparent;
+    opacity: pointer.pressed && root.enabled ? 0.85 : 1;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.text;
+        font-size: 12.5px;
+        font-weight: root.selected ? 600 : 400;
+        color: !root.enabled ? Theme.muted : root.selected ? Theme.brand : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    if root.selected: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 3px;
+        width: min(22px, parent.width - 20px);
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.brand;
+        accessible-role: none;
+    }
+    focus-scope := FocusScope {
+        width: parent.width; height: parent.height;
+        enabled: root.enabled;
+        changed has-focus => { if (!self.has-focus) { root.key-held = false; } }
+        key-pressed(event) => {
+            if (root.enabled && (event.text == Key.Return || event.text == " ")) { if (!root.key-held) { root.key-held = true; root.clicked(); } return accept; }
+            return reject;
+        }
+        key-released(event) => {
+            if (event.text == Key.Return || event.text == " ") { root.key-held = false; return accept; }
+            return reject;
+        }
+        pointer := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+            clicked => { focus-scope.focus(); root.clicked(); }
+        }
+    }
+}
+
 export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
+    in property <string> shortcut;
     in property <bool> primary;
     in property <bool> danger;
     in property <bool> subtle;
@@ -206,7 +361,7 @@ export component Button inherits Rectangle {
     out property <bool> focused: focus-scope.has-focus;
     out property <bool> hovered: pointer.has-hover;
     private property <bool> key-held;
-    private property <bool> has-icon: root.icon.width > 0 && !root.menu;
+    private property <bool> has-icon: root.icon.width > 0;
     private property <color> fg: !root.enabled ? Theme.muted : root.primary ? (root.danger ? Theme.on-danger : Theme.on-brand) : root.danger ? Theme.danger : root.muted-label ? Theme.muted : Theme.ink;
     forward-focus: focus-scope;
     min-width: root.text == "" ? 36px : max(64px, label.preferred-width + (root.has-icon ? 20px : 0px) + root.label-padding * 2);
@@ -224,14 +379,14 @@ export component Button inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     HorizontalLayout {
-        x: root.label-padding;
-        width: parent.width - root.label-padding * 2;
+        x: root.menu ? 10px : root.label-padding;
+        width: parent.width - (root.menu ? 20px : root.label-padding * 2);
         height: parent.height;
-        spacing: root.has-icon && root.text != "" ? 6px : 0px;
+        spacing: root.has-icon && root.text != "" ? (root.menu ? 8px : 6px) : 0px;
         alignment: root.menu ? start : center;
         if root.has-icon: Image {
-            width: 14px;
-            height: 14px;
+            width: root.menu ? 13px : 14px;
+            height: root.menu ? 13px : 14px;
             y: (parent.height - self.height) / 2;
             source: root.icon;
             colorize: root.fg;
@@ -244,6 +399,15 @@ export component Button inherits Rectangle {
             horizontal-alignment: root.menu ? left : center;
             vertical-alignment: center;
             overflow: elide;
+            accessible-role: none;
+        }
+        if root.menu && root.shortcut != "": Rectangle { horizontal-stretch: 1; min-width: 8px; }
+        if root.menu && root.shortcut != "": Text {
+            text: root.shortcut;
+            font-family: "Consolas";
+            font-size: 11px;
+            color: root.danger ? Theme.danger : Theme.muted;
+            vertical-alignment: center;
             accessible-role: none;
         }
     }
@@ -416,11 +580,17 @@ export component ListEmpty inherits Rectangle {
     in property <string> title;
     in property <string> description;
     in property <string> action;
+    in property <image> action-icon;
+    in property <bool> action-primary;
     in property <bool> action-enabled: true;
+    in property <string> secondary-action;
+    in property <image> secondary-icon;
+    in property <bool> secondary-enabled: true;
     in property <color> backing: transparent;
     callback activated();
+    callback secondary-activated();
     if root.backing.alpha > 0: Rectangle {
-        width: min(parent.width - 24px, 390px);
+        width: min(parent.width - 24px, 420px);
         height: empty-content.preferred-height;
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         border-radius: 10px; background: root.backing;
@@ -448,9 +618,23 @@ export component ListEmpty inherits Rectangle {
             text: root.description; color: Theme.muted; font-size: 12px;
             horizontal-alignment: center; wrap: word-wrap;
         }
-        if root.action != "": HorizontalLayout {
+        if root.action != "" || root.secondary-action != "": HorizontalLayout {
             alignment: center;
-            Button { text: root.action; subtle: true; enabled: root.action-enabled; clicked => { root.activated(); } }
+            spacing: 8px;
+            if root.action != "": Button {
+                icon: root.action-icon;
+                text: root.action;
+                primary: root.action-primary;
+                subtle: !root.action-primary && root.secondary-action == "";
+                enabled: root.action-enabled;
+                clicked => { root.activated(); }
+            }
+            if root.secondary-action != "": Button {
+                icon: root.secondary-icon;
+                text: root.secondary-action;
+                enabled: root.secondary-enabled;
+                clicked => { root.secondary-activated(); }
+            }
         }
     }
 }

@@ -377,19 +377,23 @@ impl Target {
         }
     }
 
-    pub fn description(&self) -> String {
+    pub fn window_title(&self) -> String {
         let mut title = [0u16; 1024];
         let len =
             unsafe { GetWindowTextW(self.window as HWND, title.as_mut_ptr(), title.len() as i32) };
-        let title = String::from_utf16_lossy(&title[..len.max(0) as usize])
+        String::from_utf16_lossy(&title[..len.max(0) as usize])
             .chars()
             .map(|c| if c.is_control() { ' ' } else { c })
-            .take(160)
-            .collect::<String>();
-        if title.trim().is_empty() {
+            .collect()
+    }
+
+    pub fn description(&self, title: &str) -> String {
+        let stripped = windows_password_manager::search::strip_browser_suffix(title);
+        let display: String = stripped.chars().take(160).collect();
+        if display.is_empty() {
             format!("填充至 {}", self.app_name())
         } else {
-            format!("{} · {}", self.app_name(), title.trim())
+            format!("{} · {}", self.app_name(), display)
         }
     }
 
@@ -1241,6 +1245,7 @@ pub enum FileDialog {
     Restore,
     Directory,
     Wallpaper,
+    Csv,
 }
 
 pub fn choose_path(
@@ -1284,6 +1289,11 @@ pub fn choose_path(
                     pszName: w!("PNG / JPEG 图片"),
                     pszSpec: w!("*.png;*.jpg;*.jpeg"),
                 }])?;
+            } else if mode == FileDialog::Csv {
+                dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("CSV 文件 (*.csv)"),
+                    pszSpec: w!("*.csv"),
+                }])?;
             } else {
                 dialog.SetFileTypes(&[
                     COMDLG_FILTERSPEC {
@@ -1303,6 +1313,7 @@ pub fn choose_path(
                 FileDialog::Restore => w!("选择要恢复的加密备份"),
                 FileDialog::Directory => w!("选择默认备份目录"),
                 FileDialog::Wallpaper => w!("选择背景图片"),
+                FileDialog::Csv => w!("选择要导入的 CSV"),
             })?;
             let path: Vec<_> = initial.as_os_str().encode_wide().chain([0]).collect();
             let folder: IShellItem = SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None)?;

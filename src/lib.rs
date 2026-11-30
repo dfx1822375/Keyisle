@@ -1,5 +1,6 @@
 #[cfg(windows)]
 extern crate password_manager_sqlcipher;
+pub mod csv_import;
 pub mod maintenance;
 pub mod search;
 pub mod security;

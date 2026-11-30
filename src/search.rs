@@ -421,3 +421,172 @@ mod tests {
         assert!(score("vpn", &[("VPN", 120)]) > score("vpn", &[("VPN", 90)]));
     }
 }
+
+pub(crate) fn web_host(address: &str) -> Option<&str> {
+    let address = address.trim();
+    let (address, has_scheme) = match address.split_once("://") {
+        Some((scheme, rest))
+            if scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http") =>
+        {
+            (rest, true)
+        }
+        Some(_) => return None,
+        None => (address, false),
+    };
+    let authority = address.split(['/', '?', '#']).next()?;
+    let host = authority.split(':').next()?.trim_end_matches('.');
+    if authority.contains('@')
+        || host.is_empty()
+        || (!has_scheme && !host.contains('.'))
+        || !host
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-'))
+    {
+        return None;
+    }
+    Some(host)
+}
+
+const BROWSER_SUFFIXES: [&str; 9] = [
+    "google chrome",
+    "microsoft edge",
+    "mozilla firefox",
+    "firefox",
+    "brave",
+    "chromium",
+    "opera",
+    "vivaldi",
+    "360安全浏览器",
+];
+
+/// Strip a trailing browser brand suffix while preserving the original page title casing.
+pub fn strip_browser_suffix(title: &str) -> String {
+    // Edge separates its brand with U+200B; drop it before matching suffixes.
+    let cleaned = title.replace('\u{200b}', "");
+    let trimmed = cleaned.trim();
+    for suffix in BROWSER_SUFFIXES {
+        let len = suffix.len();
+        if trimmed.len() >= len && trimmed.is_char_boundary(trimmed.len() - len) {
+            let (head, tail) = trimmed.split_at(trimmed.len() - len);
+            if tail.eq_ignore_ascii_case(suffix)
+                && let Some(rest) = head.trim_end().strip_suffix(['-', '–', '—', '|'])
+            {
+                return rest.trim_end().to_owned();
+            }
+        }
+    }
+    trimmed.to_owned()
+}
+
+pub struct WindowTitle(String);
+
+impl WindowTitle {
+    pub fn new(title: &str) -> Self {
+        Self(strip_browser_suffix(title).to_lowercase())
+    }
+
+    pub fn score(&self, name: &str, url: &str) -> u8 {
+        let host = web_host(url).map(str::to_lowercase);
+        let host = host.as_deref().map(|s| s.trim_start_matches("www."));
+        if let Some(host) = host
+            && host.contains('.')
+            && self.contains(host, true)
+        {
+            return 3;
+        }
+        let name = name.trim().to_lowercase();
+        if informative(&name) && self.contains(&name, false) {
+            return 2;
+        }
+        if let Some((labels, _)) = host.and_then(|h| h.rsplit_once('.'))
+            && labels
+                .split('.')
+                .any(|label| informative(label) && self.contains(label, false))
+        {
+            return 1;
+        }
+        0
+    }
+
+    fn contains(&self, needle: &str, domain: bool) -> bool {
+        let boundary = |c: char| !c.is_alphanumeric() && (!domain || !matches!(c, '.' | '-'));
+        self.0.match_indices(needle).any(|(start, matched)| {
+            (!needle.starts_with(|c: char| c.is_ascii_alphanumeric())
+                || self.0[..start].chars().next_back().is_none_or(boundary))
+                && (!needle.ends_with(|c: char| c.is_ascii_alphanumeric())
+                    || self.0[start + matched.len()..]
+                        .chars()
+                        .next()
+                        .is_none_or(boundary))
+        })
+    }
+}
+
+fn informative(word: &str) -> bool {
+    let min_length = if word.is_ascii() { 4 } else { 2 };
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .take(min_length)
+        .count()
+        == min_length
+        && !matches!(
+            word,
+            "login"
+                | "sign in"
+                | "account"
+                | "home"
+                | "portal"
+                | "mail"
+                | "chrome"
+                | "edge"
+                | "admin"
+                | "auth"
+                | "cloud"
+                | "console"
+                | "signin"
+                | "secure"
+                | "online"
+                | "管理后台"
+                | "登录"
+                | "首页"
+                | "账号"
+                | "邮箱"
+        )
+}
+
+#[test]
+fn ranks_window_title_without_partial_brand_or_domain() {
+    let title = WindowTitle::new("Sign in to GitHub · github.com - Google Chrome");
+    assert_eq!(title.score("Work", "https://www.github.com/session"), 3);
+    assert_eq!(title.score("GitHub", ""), 2);
+    assert_eq!(title.score("Another", "https://github.enterprise.org"), 1);
+    assert_eq!(title.score("Chrome", ""), 0);
+    assert_eq!(
+        WindowTitle::new("notgithub.com").score("GitHub", "https://github.com"),
+        0
+    );
+    assert_eq!(
+        WindowTitle::new("欢迎登录企业邮箱").score("企业邮箱", ""),
+        2
+    );
+    // Browser branding at the end of every tab title must not rank brand accounts.
+    let docs = WindowTitle::new("Project Docs - Google Chrome");
+    assert_eq!(docs.score("Google", ""), 0);
+    assert_eq!(
+        WindowTitle::new("Inbox - Personal - Microsoft\u{200b} Edge").score("Microsoft", ""),
+        0
+    );
+    assert_eq!(
+        WindowTitle::new("Sign in - Google Accounts - Google Chrome").score("Google", ""),
+        2
+    );
+    assert_eq!(
+        WindowTitle::new("Admin Console - Google Chrome").score("Other", "https://admin.example.org"),
+        0
+    );
+    // Long titles (>160 chars) must strip the trailing browser name before truncation.
+    let long_title = format!("{} - Google Chrome", "A".repeat(151));
+    assert_eq!(WindowTitle::new(&long_title).score("Google", ""), 0);
+    let display: String = strip_browser_suffix(&long_title).chars().take(160).collect();
+    assert_eq!(display, "A".repeat(151));
+}

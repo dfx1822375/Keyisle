@@ -16,12 +16,13 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_password_manager::{
-    FillMode, InputUnit, fill_plan, maintenance,
+    FillMode, InputUnit, csv_import, fill_plan, maintenance,
+    search::WindowTitle,
     security::{
         self, Grant, IdleSource, LOCK_MINUTES, LockClock, LockSettings, ProtectedAction,
         generate_password,
     },
-    session::Session,
+    session::{Session, VaultCache},
     settings,
     shortcut::Shortcut,
     startup,
@@ -75,6 +76,11 @@ struct State {
     account_checks: BTreeSet<i64>,
     target: Option<Target>,
     target_application: String,
+    target_title: WindowTitle,
+    csv_request: u64,
+    csv_import: Option<csv_import::Import>,
+    csv_ambiguous: Option<(csv_import::Import, csv_import::Import)>,
+    csv_cancel: Arc<AtomicBool>,
     details_id: Option<i64>,
     matches: Vec<i64>,
     pending: Option<Pending>,
@@ -289,7 +295,7 @@ fn refresh(ui: &AppWindow, state: &mut State) {
         )
         .into(),
     );
-    ui.set_unlocked(session.vault.is_some());
+    ui.set_unlocked(session.is_unlocked());
     ui.set_working(session.working);
     ui.set_new_vault(!session.path.exists());
     ui.set_vault_path(session.path.to_string_lossy().as_ref().into());
@@ -310,6 +316,8 @@ fn refresh(ui: &AppWindow, state: &mut State) {
         .unwrap_or_default();
 
     let query = ui.get_query();
+    let empty_query = query.trim().is_empty();
+    let suggest = ui.get_compact() && empty_query;
     let tokens = windows_password_manager::search::query_tokens(query.as_str());
     let (categories, tags, mut ranked) = if let Some(cache) = session.cache.as_ref() {
         if !cache
@@ -335,7 +343,15 @@ fn refresh(ui: &AppWindow, state: &mut State) {
                         cat_str.as_str(),
                         tag_str.as_str(),
                     )
-                    .map(|score| (score, record.clone()))
+                    .map(|score| {
+                        let pinned = empty_query && record.pinned;
+                        let title_score = if suggest {
+                            state.target_title.score(&record.title, &record.url)
+                        } else {
+                            0
+                        };
+                        ((score, pinned, title_score), record.clone())
+                    })
             })
             .collect();
         (cache.categories.clone(), cache.tags.clone(), ranked)
@@ -344,7 +360,7 @@ fn refresh(ui: &AppWindow, state: &mut State) {
         ui.set_tag("".into());
         (Vec::new(), Vec::new(), Vec::new())
     };
-    let unlocked = session.vault.is_some();
+    let unlocked = session.is_unlocked();
     drop(session);
 
     if !unlocked {
@@ -386,17 +402,27 @@ fn refresh(ui: &AppWindow, state: &mut State) {
                 .or_insert_with(|| Rc::new(highlighter(tokens, &value))),
         )
     };
-    for (_, record) in ranked {
+    for ((_, _, title_score), record) in ranked {
         state.matches.push(record.id);
         let username = if record.sensitive {
             "使用前需验证".to_string()
         } else {
             record.username
         };
+        let initial = record
+            .title
+            .trim()
+            .chars()
+            .next()
+            .map(|c| c.to_ascii_uppercase().to_string())
+            .unwrap_or_default();
         let mut row = EntryRow {
             title: record.title.as_str().into(),
             username: username.as_str().into(),
             sensitive: record.sensitive,
+            pinned: record.pinned,
+            initial: initial.into(),
+            title_matched: title_score > 0 && !record.pinned,
             checked: state.account_checks.contains(&record.id),
             ..EntryRow::default()
         };
@@ -536,6 +562,12 @@ fn selected_id(ui: &AppWindow, state: &State) -> Option<i64> {
 }
 
 enum JobResult {
+    CsvParsed(u64, u64, Result<csv_import::ParsedCsv, String>),
+    CsvImported {
+        generation: u64,
+        vault: Vault,
+        result: Result<(usize, Option<VaultCache>), String>,
+    },
     WallpaperLoaded(u64, Result<Option<(image::DynamicImage, i32)>, String>),
     WallpaperImported(u64, Result<wallpaper::ImportedWallpaper, String>),
     Reset(Result<(), String>),
@@ -723,6 +755,16 @@ fn authorize(ui: &AppWindow, state: &mut State, action: ProtectedAction) -> bool
     false
 }
 
+fn clear_csv(ui: &AppWindow, state: &mut State) {
+    state.csv_request = state.csv_request.wrapping_add(1);
+    state.csv_cancel.store(true, Ordering::SeqCst);
+    state.csv_import = None;
+    state.csv_ambiguous = None;
+    ui.set_csv_ambiguous(false);
+    ui.set_csv_importing(false);
+    ui.set_csv_open(false);
+}
+
 fn guard_draft(ui: &AppWindow, action: i32) -> bool {
     let settings_route =
         ui.get_settings_open() || (ui.get_about_open() && ui.get_about_from_settings());
@@ -779,6 +821,7 @@ fn cancel(ui: &AppWindow, state: &mut State, timer: &Timer, popup_watch: Option<
     state.backup_sources.clear();
     state.target = None;
     state.target_application.clear();
+    state.target_title = WindowTitle::new("");
     state.details_id = None;
     clear_details(ui);
     ui.set_busy(false);
@@ -838,6 +881,11 @@ fn bind(
         editor_verified: None,
         target: None,
         target_application: String::new(),
+        target_title: WindowTitle::new(""),
+        csv_request: 0,
+        csv_import: None,
+        csv_ambiguous: None,
+        csv_cancel: Arc::new(AtomicBool::new(false)),
         details_id: None,
         matches: Vec::new(),
         pending: None,
@@ -851,6 +899,149 @@ fn bind(
         context_record: None,
     }));
     let timer = Rc::new(Timer::default());
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let jobs = jobs.clone();
+        ui.on_choose_csv(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_compact() || ui.get_csv_open() || !available(&state.borrow()) {
+                return;
+            }
+            let (generation, data_dir) = {
+                let current = state.borrow();
+                let session = current.session.borrow();
+                (session.generation, session.root.clone())
+            };
+            let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+            let directory = home.as_deref().unwrap_or(&data_dir);
+            match window_id(&ui)
+                .and_then(|hwnd| platform::choose_path(hwnd, directory, FileDialog::Csv))
+            {
+                Ok(Some(path))
+                    if available(&state.borrow())
+                        && state.borrow().session.borrow().generation == generation =>
+                {
+                    let mut current = state.borrow_mut();
+                    let request = current.csv_request.wrapping_add(1);
+                    current.csv_request = request;
+                    current.clock.touch();
+                    ui.set_csv_count(0);
+                    ui.set_csv_duplicates(0);
+                    ui.set_csv_skipped(0);
+                    ui.set_csv_message("".into());
+                    ui.set_csv_ambiguous(false);
+                    ui.set_csv_importing(false);
+                    ui.set_csv_loading(true);
+                    ui.set_csv_open(true);
+                    let jobs = jobs.clone();
+                    std::thread::spawn(move || {
+                        jobs.send(JobResult::CsvParsed(
+                            request,
+                            generation,
+                            csv_import::read(&path),
+                        ))
+                    });
+                }
+                Err(message) => ui.set_status(message.into()),
+                _ => ui.invoke_focus_search(),
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_cancel_csv(move || {
+            if let Some(ui) = weak.upgrade() {
+                if ui.get_csv_importing() {
+                    return;
+                }
+                clear_csv(&ui, &mut state.borrow_mut());
+                ui.invoke_focus_search();
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_choose_csv_format(move |mode| {
+            let Some(ui) = weak.upgrade() else { return };
+            if !ui.get_csv_open() || ui.get_csv_loading() || ui.get_csv_importing() {
+                return;
+            }
+            let mut current = state.borrow_mut();
+            let Some((standard, legacy)) = current.csv_ambiguous.take() else {
+                return;
+            };
+            let chosen = if mode == 1 { legacy } else { standard };
+            let preview = current
+                .session
+                .borrow()
+                .vault
+                .as_ref()
+                .ok_or("密码库已锁定。".to_string())
+                .and_then(|vault| vault.preview_import(chosen));
+            ui.set_csv_ambiguous(false);
+            current.clock.touch();
+            match preview {
+                Ok(import) => {
+                    ui.set_csv_count(import.records.len() as i32);
+                    ui.set_csv_duplicates(import.duplicates as i32);
+                    ui.set_csv_skipped(import.skipped as i32);
+                    current.csv_import = Some(import);
+                }
+                Err(message) => ui.set_csv_message(message.into()),
+            }
+            ui.invoke_focus_search();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let jobs = jobs.clone();
+        ui.on_confirm_csv(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if !ui.get_csv_open()
+                || ui.get_csv_loading()
+                || ui.get_csv_ambiguous()
+                || ui.get_csv_importing()
+                || !available(&state.borrow())
+            {
+                return;
+            }
+            let (generation, root, mut vault, import, cancel) = {
+                let mut state = state.borrow_mut();
+                let Some(import) = state.csv_import.take() else {
+                    return;
+                };
+                let mut session = state.session.borrow_mut();
+                let Some(vault) = session.vault.take() else {
+                    return;
+                };
+                session.vault_busy = true;
+                session.working = true;
+                let generation = session.generation;
+                let root = session.root.clone();
+                drop(session);
+                let cancel = Arc::new(AtomicBool::new(false));
+                state.csv_cancel = cancel.clone();
+                state.clock.touch();
+                (generation, root, vault, import, cancel)
+            };
+            ui.set_csv_importing(true);
+            ui.set_working(true);
+            ui.set_blocked(true);
+            let jobs = jobs.clone();
+            std::thread::spawn(move || {
+                let result = Session::import_with_vault(&root, &mut vault, import, &cancel);
+                jobs.send(JobResult::CsvImported {
+                    generation,
+                    vault,
+                    result,
+                });
+            });
+        });
+    }
     ui.on_master_strength_hint(|password| {
         let (level, message) = security::master_strength_hint(password.as_str());
         StrengthHint {
@@ -956,6 +1147,10 @@ fn bind(
                     && !ui.get_unlocked()
                 {
                     ui.invoke_lock_vault();
+                    return;
+                }
+                if ui.get_csv_open() {
+                    ui.invoke_cancel_csv();
                     return;
                 }
                 if ui.get_reset_open() {
@@ -2482,9 +2677,17 @@ fn bind(
             }
             ui.set_delete_confirm(false);
             ui.set_context_has_record(record.is_some());
+            ui.set_context_pinned(record.is_some_and(|id| {
+                state.session.borrow().cache.as_ref().is_some_and(|cache| {
+                    cache
+                        .entries
+                        .iter()
+                        .any(|(row, _)| row.id == id && row.pinned)
+                })
+            }));
             ui.set_context_x(x);
             ui.set_context_y(y);
-            ui.set_context_index(if record.is_some() { 0 } else { 2 });
+            ui.set_context_index(if record.is_some() { 0 } else { 3 });
             ui.set_context_open(true);
             ui.invoke_focus_context();
             state.clock.touch();
@@ -2523,6 +2726,43 @@ fn bind(
             };
             drop(current);
             ui.set_selected(index as i32);
+            if action == 4 {
+                let result = {
+                    let current = state.borrow();
+                    let mut session = current.session.borrow_mut();
+                    let result = session
+                        .vault
+                        .as_mut()
+                        .ok_or("密码库已锁定。".to_string())
+                        .and_then(|vault| vault.toggle_pin(id));
+                    if result.is_ok() {
+                        session.invalidate_cache();
+                    }
+                    result
+                };
+                match result {
+                    Ok(pinned) => {
+                        ui.invoke_session_changed();
+                        ui.invoke_scroll_selected();
+                        if !ui.get_compact() {
+                            success(
+                                &ui,
+                                if pinned {
+                                    "已置顶账号。"
+                                } else {
+                                    "已取消置顶。"
+                                }
+                                .into(),
+                            );
+                        } else {
+                            ui.set_status("".into());
+                        }
+                    }
+                    Err(message) => ui.set_status(message.into()),
+                }
+                ui.invoke_focus_search();
+                return;
+            }
             if ui.get_compact() {
                 ui.invoke_manage_context(action);
                 return;
@@ -2593,9 +2833,11 @@ fn show_panel(
     }
     ui.set_busy(false);
     ui.set_can_fill(target.is_some() && state.session.borrow().vault.is_some());
+    let title = target.map(|t| t.window_title()).unwrap_or_default();
+    state.target_title = WindowTitle::new(&title);
     ui.set_target_label(
         target
-            .map(|t| t.description())
+            .map(|t| t.description(&title))
             .unwrap_or_else(|| format!("先点击外部输入框，再按 {}。", ui.get_shortcut_label()))
             .into(),
     );
@@ -2981,7 +3223,7 @@ pub fn run() -> Result<(), String> {
                 if let Ok(id) = window_id(&ui) {
                     if let Err(message) = platform::configure_frameless_window(
                         id,
-                        !ui.get_fixed_page() && !ui.get_discard_open(),
+                        !ui.get_fixed_page() && !ui.get_discard_open() && !ui.get_csv_open(),
                         ui.window().scale_factor() as f64,
                     ) {
                         ui.set_status(message.into());
@@ -2994,7 +3236,7 @@ pub fn run() -> Result<(), String> {
             let weak = weak.clone();
             Timer::single_shot(Duration::ZERO, move || {
                 if let Some(ui) = weak.upgrade() {
-                    if !ui.get_discard_open() {
+                    if !ui.get_discard_open() && !ui.get_csv_open() {
                         if let Ok(id) = window_id(&ui) {
                             platform::system_menu(id);
                         }
@@ -3130,7 +3372,7 @@ pub fn run() -> Result<(), String> {
                     if let Ok(id) = window_id(&ui) {
                         if let Err(message) = platform::configure_frameless_window(
                             id,
-                            !ui.get_fixed_page() && !ui.get_discard_open(),
+                            !ui.get_fixed_page() && !ui.get_discard_open() && !ui.get_csv_open(),
                             window.scale_factor() as f64,
                         ) {
                             ui.set_status(message.into());
@@ -3407,7 +3649,7 @@ pub fn run() -> Result<(), String> {
             let wallpaper_jobs = jobs.clone();
             ui.on_session_changed(move || {
                 let current = session_sync.borrow();
-                let unlocked = current.vault.is_some();
+                let unlocked = current.is_unlocked();
                 let generation = current.generation;
                 let root = if unlocked
                     && wallpaper_generation.replace(Some(generation)) != Some(generation)
@@ -3442,7 +3684,7 @@ pub fn run() -> Result<(), String> {
                         refresh(&popup, &mut popup_state.borrow_mut());
                     } else {
                         let s = session_sync.borrow();
-                        popup.set_unlocked(s.vault.is_some());
+                        popup.set_unlocked(s.is_unlocked());
                         popup.set_working(s.working);
                         popup.set_blocked(s.working || s.auth_owner.is_some());
                         popup.set_new_vault(!s.path.exists());
@@ -3497,6 +3739,7 @@ pub fn run() -> Result<(), String> {
                         let mut state = state.borrow_mut();
                         cancel_auth(&ui, &mut state);
                         state.editor_verified = None;
+                        clear_csv(&ui, &mut state);
                         ui.invoke_reset_wallpaper_draft();
                         ui.set_settings_open(false);
                         ui.set_about_open(false);
@@ -3522,6 +3765,7 @@ pub fn run() -> Result<(), String> {
                         clear_details(&ui);
                         state.details_id = None;
                         state.target_application.clear();
+                        state.target_title = WindowTitle::new("");
                         refresh(&ui, &mut state);
                     }
                 }
@@ -4049,7 +4293,7 @@ pub fn run() -> Result<(), String> {
             };
             let events: Vec<_> = mailbox.lock().unwrap().drain(..).collect();
             for event in events {
-                if (reset_events.get() || main.get_reset_open())
+                if (reset_events.get() || main.get_reset_open() || main.get_csv_open())
                     && matches!(
                         event,
                         Event::Search(_) | Event::Manage | Event::ShortcutRecorded(_)
@@ -4159,7 +4403,7 @@ pub fn run() -> Result<(), String> {
                 main.set_update_error("请先完成当前验证或维护操作，再执行覆盖升级。".into());
                 return;
             }
-            if guard_draft(&main, 4) {
+            if main.get_csv_open() || guard_draft(&main, 4) {
                 main.set_about_open(false);
                 return;
             }
@@ -4274,6 +4518,95 @@ pub fn run() -> Result<(), String> {
             }
             while let Ok(job) = results.try_recv() {
                 match job {
+                    JobResult::CsvParsed(request, generation, result) => {
+                        let mut state = main_state.borrow_mut();
+                        if state.csv_request != request
+                            || !main.get_csv_open()
+                            || state.session.borrow().generation != generation
+                        {
+                            continue;
+                        }
+                        main.set_csv_loading(false);
+                        match result {
+                            Ok(csv_import::ParsedCsv::Ambiguous { standard, legacy }) => {
+                                state.csv_ambiguous = Some((standard, legacy));
+                                main.set_csv_ambiguous(true);
+                            }
+                            Ok(csv_import::ParsedCsv::Ready(import)) => {
+                                let preview = state
+                                    .session
+                                    .borrow()
+                                    .vault
+                                    .as_ref()
+                                    .ok_or("密码库已锁定。".to_string())
+                                    .and_then(|vault| vault.preview_import(import));
+                                match preview {
+                                    Ok(import) => {
+                                        main.set_csv_count(import.records.len() as i32);
+                                        main.set_csv_duplicates(import.duplicates as i32);
+                                        main.set_csv_skipped(import.skipped as i32);
+                                        state.csv_import = Some(import);
+                                    }
+                                    Err(message) => main.set_csv_message(message.into()),
+                                }
+                            }
+                            Err(message) => main.set_csv_message(message.into()),
+                        }
+                    }
+                    JobResult::CsvImported {
+                        generation,
+                        vault,
+                        result,
+                    } => {
+                        let accepted = {
+                            let mut session = session.borrow_mut();
+                            session.working = false;
+                            if session.generation == generation && session.vault_busy {
+                                session.vault_busy = false;
+                                session.vault = Some(vault);
+                                true
+                            } else {
+                                session.vault_busy = false;
+                                drop(vault);
+                                false
+                            }
+                        };
+                        if !accepted {
+                            clear_csv(&main, &mut main_state.borrow_mut());
+                            main.invoke_session_changed();
+                            continue;
+                        }
+                        clear_csv(&main, &mut main_state.borrow_mut());
+                        match result {
+                            Ok((count, cache)) => {
+                                if count > 0 {
+                                    {
+                                        let mut s = session.borrow_mut();
+                                        s.invalidate_cache();
+                                        if let Some(cache) = cache {
+                                            s.cache = Some(cache);
+                                        }
+                                    }
+                                    main.set_query("".into());
+                                    main.set_category("".into());
+                                    main.set_tag("".into());
+                                    main.invoke_session_changed();
+                                    success(
+                                        &main,
+                                        format!("已导入 {count} 个账号，并完成导入前加密备份。"),
+                                    );
+                                } else {
+                                    main.invoke_session_changed();
+                                    main.set_status("没有需要导入的新账号。".into());
+                                }
+                            }
+                            Err(message) => {
+                                main.invoke_session_changed();
+                                main.set_status(message.into());
+                            }
+                        }
+                        main.invoke_focus_search();
+                    }
                     JobResult::WallpaperLoaded(generation, result) => {
                         let current = session.borrow();
                         if current.generation != generation || current.vault.is_none() {
@@ -4676,7 +5009,7 @@ pub fn run() -> Result<(), String> {
                                     );
                                     continue;
                                 }
-                                if guard_draft(&main, 4) {
+                                if main.get_csv_open() || guard_draft(&main, 4) {
                                     main.set_about_open(false);
                                     continue;
                                 }

@@ -41,13 +41,13 @@ The current installer is unsigned. Windows may show an unknown-publisher or down
 
 Search names, usernames, categories, tags, and URLs using Chinese text, full pinyin, pinyin initials, multiple terms, or typo-tolerant matching. Matches are highlighted; passwords and notes are excluded from search.
 
-With an empty query, the popup favors accounts recently used successfully in the target application. With a query, relevance comes first. Failed or canceled fills do not change recent ordering.
+With an empty query, pinned accounts appear first in both the main list and quick fill, and quick fill then favors matches from the target window title and recent successful fills. Pin up to five accounts from the account context menu. With a query, relevance comes first.
 
 ![Quick-fill popup matching the pinyin query youxiang to a Chinese email account](docs/screenshots/quick-fill.png)
 
 The popup shows the destination application, window or page title, and position source. Selecting an entry does not fill it until you confirm. `Esc` dismisses the popup even when another ordinary application has focus; `Ctrl+Shift+M` opens the main window.
 
-Application history is a sorting aid. Chrome websites currently share the browser's application history; this is not website identity verification.
+Window titles and application history are sorting aids. The usual target checks and sensitive-entry verification still apply.
 
 ## Manage accounts and sensitive entries
 
@@ -62,6 +62,10 @@ Mark an entry as sensitive to require verification before viewing, editing, dele
 ![Account details grouped into sign-in credentials and organization, with the password masked](docs/screenshots/account-details.png)
 
 ![Sensitive-entry prompt offering Windows password, PIN or Hello, and vault master password](docs/screenshots/verification.png)
+
+## Import accounts from CSV
+
+Open **More → Import CSV** (or use **Import CSV** on an empty vault) and choose a UTF-8 password export from Chrome, Edge, Bitwarden, or KeePass. Review the counts, then choose **Back up and import**. The import skips matching names and usernames for the same site, keeps existing accounts, and creates one encrypted backup before writing. Bitwarden imports login records. CSV exports contain plain-text passwords and stay where you saved them.
 
 ## Appearance, locking, and backups
 
