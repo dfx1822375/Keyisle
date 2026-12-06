@@ -1,33 +1,106 @@
-import { ComboBox, LineEdit, Palette, ScrollView } from "std-widgets.slint";
+import { LineEdit, Palette, ScrollView } from "std-widgets.slint";
 
 export global Theme {
-    in-out property <int> scheme;
+    in-out property <int> scheme: 4;
     in-out property <bool> dark;
+    in-out property <bool> live-backdrop;
     pure public function canvas-for(is-dark: bool) -> color { return is-dark ? #131820 : #f3f6f8; }
     out property <color> canvas: Theme.canvas-for(dark);
     out property <color> repaint-canvas: dark ? #131821 : #f3f6f9;
-    out property <length> window-radius: 12px;
+    out property <brush> glass-backdrop: dark
+        ? (scheme == 4 ? @linear-gradient(148deg, #163242 0%, #191f38 52%, #18122b 100%)
+            : scheme == 5 ? @linear-gradient(148deg, #331c28 0%, #241826 52%, #161221 100%)
+            : scheme == 6 ? @linear-gradient(148deg, #132f28 0%, #142422 52%, #0e1918 100%)
+            : scheme == 7 ? @linear-gradient(148deg, #312316 0%, #201a16 52%, #141214 100%)
+            : @linear-gradient(148deg, #1f334c 0%, #132134 50%, #0b1422 100%))
+        : (scheme == 4 ? @linear-gradient(148deg, #f0fbff 0%, #e4eefc 50%, #dfdcf8 100%)
+            : scheme == 5 ? @linear-gradient(148deg, #fff6f3 0%, #fce8ec 50%, #f5dfeb 100%)
+            : scheme == 6 ? @linear-gradient(148deg, #f2fbf6 0%, #e3f3eb 50%, #dfeee2 100%)
+            : scheme == 7 ? @linear-gradient(148deg, #fdf8f0 0%, #f5eadb 50%, #ede0d2 100%)
+            : @linear-gradient(148deg, #f3f9fe 0%, #e1edf8 46%, #cde0f2 100%));
+    out property <brush> quick-fill-backdrop: Theme.glass-backdrop;
+    out property <color> live-glaze: dark
+        ? (scheme == 4 ? #10152a2e : scheme == 5 ? #1c11182e : scheme == 6 ? #0c1a162e : scheme == 7 ? #1b140d2e : #0b13202a)
+        : (scheme == 4 ? #f0f7ff2c : scheme == 5 ? #fff4f12c : scheme == 6 ? #f0faf52c : scheme == 7 ? #fdf7ee2c : #f4f9fe2c);
+    out property <color> quick-fill-live-glaze: dark
+        ? (scheme == 4 ? #0c122214 : scheme == 5 ? #180e1614 : scheme == 6 ? #0a161214 : scheme == 7 ? #17110a14 : #0b132012)
+        : (scheme == 4 ? #f0f7ff10 : scheme == 5 ? #fff4f110 : scheme == 6 ? #f0faf510 : scheme == 7 ? #fdf7ee10 : #f4f9fe0e);
+    out property <color> quick-fill-glass: dark ? #ffffff08 : #ffffff20;
+    out property <color> quick-fill-glass-line: dark ? #ffffff22 : #ffffff96;
+    out property <color> glass-card: dark ? #ffffff0d : #ffffff42;
+    out property <color> glass-card-strong: dark ? #162233e2 : #ffffffd2;
+    out property <color> glass-menu: dark ? #131d2cf0 : #f6fafeeb;
+    out property <color> glass-menu-line: dark ? #ffffff3a : #8da4b878;
+    out property <color> glass-card-muted: dark ? #09111c36 : #eef5fb4a;
+    out property <color> glass-track: dark ? #08101a5c : #d6e5f264;
+    out property <color> glass-control: dark ? #ffffff14 : #ffffff5a;
+    out property <color> glass-control-hover: dark ? #ffffff26 : #ffffffa2;
+    out property <color> glass-control-line: dark ? #ffffff2e : #ffffffc2;
+    out property <color> glass-input: dark ? #0e18265c : #ffffff64;
+    out property <color> glass-line: dark ? #ffffff26 : #ffffffbc;
+    out property <color> glass-line-subtle: dark ? #ffffff14 : #94a3b834;
+    out property <color> glass-specular: dark ? #ffffff26 : #ffffffe6;
+    out property <color> glass-specular-strong: dark ? #ffffff3c : #fffffff5;
+    out property <color> glass-caustic: dark ? #9ad5ff16 : #ffffff4c;
+    out property <color> danger-glass: dark ? #fb718524 : #fff1f2a4;
+    out property <color> medallion-glass: dark ? #ffffff18 : #ffffff7c;
+    out property <color> aura-primary: scheme == 4 ? #06b6d4
+        : scheme == 5 ? #f43f5e
+        : scheme == 6 ? #10b981
+        : scheme == 7 ? #f59e0b
+        : Theme.brand;
+    out property <color> aura-secondary: scheme == 1 ? #38bdf8
+        : scheme == 2 ? #a78bfa
+        : scheme == 3 ? #94a3b8
+        : scheme == 4 ? #8b5cf6
+        : scheme == 5 ? #f59e0b
+        : scheme == 6 ? #eab308
+        : scheme == 7 ? #fb7185
+        : #38bdf8;
+    out property <color> aura-tertiary: scheme == 1 ? #818cf8
+        : scheme == 2 ? #e879f9
+        : scheme == 3 ? #cbd5e1
+        : scheme == 4 ? #38bdf8
+        : scheme == 5 ? #fb923c
+        : scheme == 6 ? #34d399
+        : scheme == 7 ? #f97316
+        : #2dd4bf;
+    out property <color> icon: dark ? #b4cae0 : #4f6774;
+    out property <color> icon-muted: dark ? #8fa5bc : #647b87;
+    out property <color> icon-brand: dark
+        ? (scheme == 1 ? #94c0f8 : scheme == 2 ? #c8acef : scheme == 3 ? #b8c6d6 : scheme == 4 ? #7ee7f7 : scheme == 5 ? #fda4af : scheme == 6 ? #7ee6bd : scheme == 7 ? #f6c983 : #84cbbd)
+        : scheme == 1 ? #2e67b2 : scheme == 2 ? #744ea6 : scheme == 3 ? #4f5d70 : scheme == 4 ? #0e7c86 : scheme == 5 ? #b8445c : scheme == 6 ? #1f6e52 : scheme == 7 ? #9a5b1e : #1d746b;
+    out property <color> icon-danger: dark ? #f09aa4 : #b84a52;
+    out property <length> window-radius: 8px;
     out property <length> control-height: 36px;
-    out property <length> control-radius: 8px;
+    out property <length> control-radius: 10px;
     out property <color> surface: dark ? #1c2430 : #ffffff;
-    out property <color> surface-raised: dark ? #232e3d : #ffffff;
+    out property <color> surface-raised: dark ? #263447 : #ffffff;
     out property <color> surface-muted: dark ? #161c26 : #eaeff3;
     out property <color> track: dark ? #10151c : #e5ecf0;
     out property <color> kbd-edge: dark ? #46576b : #c2cfd8;
     out property <color> card-line: dark ? #2f3c4c : #dbe5ea;
     out property <color> window-line: dark ? #627080 : #a7b5be;
     out property <string> match-color: dark ? "#ffc17a" : "#a43d00";
-    out property <color> ink: dark ? #eaf0f6 : scheme == 1 ? #172d4b : scheme == 2 ? #302342 : scheme == 3 ? #282e36 : #192d2b;
+    out property <color> ink: dark ? #eaf0f6 : scheme == 1 ? #172d4b : scheme == 2 ? #302342 : scheme == 3 ? #282e36 : scheme == 4 ? #132c36 : scheme == 5 ? #3a1d28 : scheme == 6 ? #172f25 : scheme == 7 ? #382515 : #192d2b;
     out property <color> text: dark ? #c6d2de : #3a5057;
     out property <color> muted: dark ? #97a8ba : #53686f;
     out property <color> line: dark ? #384657 : #d8e2e7;
     out property <color> line-subtle: dark ? #2c3846 : #e4ecef;
-    out property <color> brand: dark ? (scheme == 1 ? #86b7ff : scheme == 2 ? #c7a5f3 : scheme == 3 ? #b7c5d6 : #78cfc0) : scheme == 1 ? #245db0 : scheme == 2 ? #7043a6 : scheme == 3 ? #455264 : #11675f;
-    out property <color> brand-hover: dark ? (scheme == 1 ? #aacdff : scheme == 2 ? #dcc5ff : scheme == 3 ? #d0dbe8 : #9ce2d5) : scheme == 1 ? #194885 : scheme == 2 ? #563180 : scheme == 3 ? #323d4b : #0c554e;
+    out property <color> brand: dark
+        ? (scheme == 1 ? #86b7ff : scheme == 2 ? #c7a5f3 : scheme == 3 ? #b7c5d6 : scheme == 4 ? #67e8f9 : scheme == 5 ? #fda4af : scheme == 6 ? #6ee7b7 : scheme == 7 ? #f5c176 : #78cfc0)
+        : scheme == 1 ? #245db0 : scheme == 2 ? #7043a6 : scheme == 3 ? #455264 : scheme == 4 ? #0d7c86 : scheme == 5 ? #b8445c : scheme == 6 ? #1f6e52 : scheme == 7 ? #9a5b1e : #11675f;
+    out property <color> brand-hover: dark
+        ? (scheme == 1 ? #aacdff : scheme == 2 ? #dcc5ff : scheme == 3 ? #d0dbe8 : scheme == 4 ? #99f3ff : scheme == 5 ? #fecdd3 : scheme == 6 ? #a7f3d0 : scheme == 7 ? #fde0a8 : #9ce2d5)
+        : scheme == 1 ? #194885 : scheme == 2 ? #563180 : scheme == 3 ? #323d4b : scheme == 4 ? #0a636c : scheme == 5 ? #963449 : scheme == 6 ? #175740 : scheme == 7 ? #7c4714 : #0c554e;
     out property <color> on-brand: dark ? #121e28 : #ffffff;
-    out property <color> selection: dark ? (scheme == 1 ? #293d58 : scheme == 2 ? #3c304e : scheme == 3 ? #35414f : #243e3e) : scheme == 1 ? #edf3fd : scheme == 2 ? #f3edfa : scheme == 3 ? #eef0f3 : #e8f3f0;
-    out property <color> selection-line: dark ? #7d92a8 : scheme == 1 ? #9bb8df : scheme == 2 ? #c1acd9 : scheme == 3 ? #b3bbc5 : #9bbfb6;
-    out property <color> hover: dark ? #2b3746 : scheme == 1 ? #f1f5fc : scheme == 2 ? #f6f1fb : scheme == 3 ? #f2f4f7 : #eef5f4;
+    out property <color> selection: dark
+        ? (scheme == 1 ? #293d58 : scheme == 2 ? #3c304e : scheme == 3 ? #35414f : scheme == 4 ? #1d3d4a : scheme == 5 ? #482834 : scheme == 6 ? #1e3d32 : scheme == 7 ? #44311e : #243e3e)
+        : scheme == 1 ? #edf3fd : scheme == 2 ? #f3edfa : scheme == 3 ? #eef0f3 : scheme == 4 ? #e6f6fa : scheme == 5 ? #fdedf0 : scheme == 6 ? #e8f6ef : scheme == 7 ? #fcf3e6 : #e8f3f0;
+    out property <color> selection-line: dark
+        ? (scheme == 4 ? #67e8f988 : scheme == 5 ? #fda4af88 : scheme == 6 ? #6ee7b788 : scheme == 7 ? #f5c17688 : #7d92a8)
+        : scheme == 1 ? #9bb8df : scheme == 2 ? #c1acd9 : scheme == 3 ? #b3bbc5 : scheme == 4 ? #87cdd8 : scheme == 5 ? #e4a4b3 : scheme == 6 ? #95ccb5 : scheme == 7 ? #dfbd92 : #9bbfb6;
+    out property <color> hover: dark ? #2b3746 : scheme == 1 ? #f1f5fc : scheme == 2 ? #f6f1fb : scheme == 3 ? #f2f4f7 : scheme == 4 ? #eef9fc : scheme == 5 ? #fdf2f4 : scheme == 6 ? #eef8f3 : scheme == 7 ? #fdf6ec : #eef5f4;
     out property <color> danger: dark ? #ffadb4 : #b33e43;
     out property <color> danger-soft: dark ? #4a2c36 : #fbebed;
     out property <color> danger-line: dark ? #6f3d4b : #efb9bf;
@@ -41,19 +114,97 @@ export global Theme {
     out property <color> warning-line: dark ? #655235 : #edd5ad;
 }
 
+export component GlassBackdrop inherits Rectangle {
+    in property <bool> compact;
+    in property <bool> danger;
+    in property <bool> show-wallpaper;
+    in property <image> wallpaper-image;
+    in property <float> wallpaper-amount;
+    background: root.show-wallpaper ? transparent
+        : Theme.live-backdrop ? (root.compact ? Theme.quick-fill-live-glaze : Theme.live-glaze)
+        : root.compact ? Theme.quick-fill-backdrop : Theme.glass-backdrop;
+    if root.compact && !root.show-wallpaper: Rectangle {
+        x: -240px; y: -230px; width: 720px; height: self.width;
+        background: @radial-gradient(circle 360px, Theme.aura-primary.with-alpha(Theme.live-backdrop ? (Theme.dark ? 0.08 : 0.06) : (Theme.dark ? 0.34 : 0.22)), transparent);
+        accessible-role: none;
+    }
+    if root.compact && !root.show-wallpaper: Rectangle {
+        x: parent.width - 280px; y: parent.height - 230px; width: 460px; height: self.width;
+        background: @radial-gradient(circle 230px, Theme.aura-secondary.with-alpha(Theme.live-backdrop ? (Theme.dark ? 0.08 : 0.06) : (Theme.dark ? 0.26 : 0.20)), transparent);
+        accessible-role: none;
+    }
+    if !root.compact && !root.show-wallpaper: Rectangle {
+        x: parent.width - 430px; y: -240px; width: 760px; height: self.width;
+        background: @radial-gradient(circle 380px, (root.danger ? Theme.danger : Theme.aura-primary).with-alpha(Theme.live-backdrop ? (Theme.dark ? 0.16 : 0.11) : (Theme.dark ? 0.32 : 0.22)), transparent);
+        accessible-role: none;
+    }
+    if !root.compact && !root.show-wallpaper && root.width >= 540px && root.height >= 420px: Rectangle {
+        x: parent.width * 0.56 - 260px; y: parent.height * 0.54 - 260px; width: 520px; height: self.width;
+        background: @radial-gradient(circle 260px, (root.danger ? #fb7185 : Theme.aura-secondary).with-alpha(Theme.live-backdrop ? (Theme.dark ? 0.15 : 0.12) : (Theme.dark ? 0.24 : 0.20)), transparent);
+        accessible-role: none;
+    }
+    if !root.compact && !root.show-wallpaper && root.height >= 420px: Rectangle {
+        x: -170px; y: parent.height - 220px; width: 600px; height: self.width;
+        background: @radial-gradient(circle 300px, (root.danger ? Theme.danger : Theme.aura-tertiary).with-alpha(Theme.live-backdrop ? (Theme.dark ? 0.13 : 0.10) : (Theme.dark ? 0.22 : 0.18)), transparent);
+        accessible-role: none;
+    }
+    if root.show-wallpaper: Image {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        source: root.wallpaper-image;
+        image-fit: cover;
+        accessible-role: none;
+    }
+    if root.show-wallpaper: Rectangle {
+        background: Theme.canvas.with-alpha(1 - root.wallpaper-amount);
+        accessible-role: none;
+    }
+    if !root.show-wallpaper: Rectangle {
+        x: 14px; y: 1px; width: max(0px, parent.width - 28px); height: 1px;
+        background: Theme.glass-specular-strong;
+        accessible-role: none;
+    }
+    @children
+}
+
 export component Surface inherits Rectangle {
-    background: Theme.surface;
-    border-radius: Theme.window-radius;
+    in property <bool> specular: true;
+    background: Theme.glass-card-strong;
+    border-radius: 16px;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.glass-control-line;
+    if root.specular && root.border-radius > 0px: Rectangle {
+        x: max(root.border-radius * 0.75, 10px);
+        y: 1px;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: Theme.glass-specular-strong;
+        accessible-role: none;
+    }
     @children
 }
 
 export component SectionCard inherits Rectangle {
-    background: Theme.surface;
-    border-radius: 10px;
+    in property <bool> specular: true;
+    background: Theme.glass-card;
+    border-radius: 14px;
     border-width: 1px;
-    border-color: Theme.card-line;
+    border-color: Theme.glass-line;
+    if root.specular && root.border-width > 0px: Rectangle {
+        x: max(root.border-radius * 0.75, 10px);
+        y: 1px;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: Theme.glass-specular-strong;
+        accessible-role: none;
+    }
+    if root.specular && root.border-width > 0px && root.height >= 28px: Rectangle {
+        x: max(root.border-radius * 0.75, 10px);
+        y: parent.height - 2px;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: Theme.glass-caustic;
+        accessible-role: none;
+    }
     @children
 }
 
@@ -92,22 +243,27 @@ export component PageHeading inherits HorizontalLayout {
     in property <string> description;
     in property <image> icon;
     in property <bool> danger;
-    spacing: root.icon.width > 0 ? 11px : 0px;
+    spacing: root.icon.width > 0 ? 12px : 0px;
     alignment: start;
     if root.icon.width > 0: Rectangle {
-        width: 34px;
-        height: 34px;
+        width: 38px;
+        height: 38px;
         y: (parent.height - self.height) / 2;
-        border-radius: 9px;
-        background: root.danger ? Theme.danger-soft : Theme.selection;
+        border-radius: 11px;
+        background: root.danger ? Theme.danger-glass : Theme.medallion-glass;
         border-width: 1px;
-        border-color: root.danger ? Theme.danger-line : Theme.selection-line;
+        border-color: root.danger ? Theme.danger-line : Theme.brand.with-alpha(Theme.dark ? 0.36 : 0.24);
         accessible-role: none;
+        Rectangle {
+            x: 8px; y: 1px; width: parent.width - 16px; height: 1px;
+            background: Theme.glass-specular-strong;
+            accessible-role: none;
+        }
         Image {
-            width: 16px;
-            height: 16px;
+            width: 17px;
+            height: 17px;
             source: root.icon;
-            colorize: root.danger ? Theme.danger : Theme.brand;
+            colorize: root.danger ? Theme.icon-danger : Theme.icon-brand;
         }
     }
     VerticalLayout {
@@ -122,11 +278,11 @@ export component PageHeading inherits HorizontalLayout {
 export component ListCaption inherits Rectangle {
     in property <string> text;
     in property <color> text-color: Theme.muted;
-    private property <length> inset: root.background.alpha > 0 ? 7px : 0px;
+    private property <length> inset: root.background.alpha > 0 ? 9px : 0px;
     min-width: caption.preferred-width + 2 * root.inset;
     height: 22px;
     horizontal-stretch: 0;
-    border-radius: 5px;
+    border-radius: 11px;
     caption := Text {
         x: root.inset; width: parent.width - 2 * root.inset; height: parent.height;
         text: root.text; color: root.text-color; font-size: 12px; font-weight: 600;
@@ -139,49 +295,50 @@ export component KeyHint inherits Rectangle {
     in property <string> action;
     in property <color> action-color: Theme.muted;
     in property <float> fill-alpha: 1;
+    in property <bool> pill;
     min-width: hint.preferred-width;
-    height: 22px;
+    height: root.pill ? 24px : 20px;
     horizontal-stretch: 0;
-    border-radius: 5px;
-    background: root.fill-alpha < 1 ? Theme.surface.with-alpha(root.fill-alpha) : transparent;
+    border-radius: root.pill ? 12px : 6px;
+    background: root.fill-alpha < 1 ? Theme.surface.with-alpha(root.fill-alpha) : root.pill ? Theme.quick-fill-glass : transparent;
+    border-width: root.pill && root.fill-alpha >= 1 ? 1px : 0px;
+    border-color: Theme.quick-fill-glass-line;
     hint := HorizontalLayout {
-        padding-right: root.fill-alpha < 1 ? 6px : 0px;
+        padding-left: root.pill ? 4px : 0px;
+        padding-right: root.pill ? 9px : root.fill-alpha < 1 ? 7px : 0px;
         spacing: 5px;
         Rectangle {
-            width: shortcut.preferred-width + 12px;
-            border-radius: 5px;
+            width: shortcut.preferred-width + 11px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: root.pill ? 9px : 5px;
             border-width: 1px;
-            border-color: Theme.line;
-            background: Theme.surface-raised;
-            clip: true;
-            Rectangle {
-                x: 0px; y: parent.height - 2px; width: parent.width; height: 2px;
-                background: Theme.kbd-edge;
-                accessible-role: none;
-            }
+            border-color: Theme.dark ? #ffffff28 : #94a3b845;
+            background: Theme.dark ? #ffffff18 : #ffffff7c;
             shortcut := Text {
-                y: -0.5px;
-                text: root.keys; font-family: "Consolas"; font-size: 11.5px; font-weight: 600; color: Theme.ink;
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                text: root.keys; font-family: "Consolas"; font-size: 10.5px; font-weight: 600; color: Theme.text;
                 horizontal-alignment: center; vertical-alignment: center;
             }
         }
         if root.action != "": Text {
-            text: root.action; font-size: 12px; font-weight: 600; color: root.action-color; vertical-alignment: center;
+            height: parent.height;
+            text: root.action; font-size: 11.5px; font-weight: 500; color: root.action-color; vertical-alignment: center;
         }
     }
 }
 
 export component SensitiveBadge inherits Rectangle {
-    width: 46px;
-    height: 19px;
-    border-radius: 5px;
-    background: Theme.danger-soft;
+    width: 48px;
+    height: 20px;
+    border-radius: 10px;
+    background: Theme.danger-glass;
     border-width: 1px;
     border-color: Theme.danger-line;
     accessible-role: none;
     HorizontalLayout {
-        padding-left: 5px;
-        padding-right: 5px;
+        padding-left: 6px;
+        padding-right: 6px;
         spacing: 3px;
         alignment: center;
         Image {
@@ -189,13 +346,13 @@ export component SensitiveBadge inherits Rectangle {
             height: 11px;
             y: (parent.height - self.height) / 2;
             source: @image-url("../assets/icons/shield.svg");
-            colorize: Theme.danger;
+            colorize: Theme.icon-danger;
         }
         Text {
             text: "敏感";
             font-size: 10.5px;
             font-weight: 600;
-            color: Theme.danger;
+            color: Theme.icon-danger;
             vertical-alignment: center;
             accessible-role: none;
         }
@@ -203,17 +360,17 @@ export component SensitiveBadge inherits Rectangle {
 }
 
 export component PinBadge inherits Rectangle {
-    width: 46px;
-    height: 19px;
+    width: 48px;
+    height: 20px;
     horizontal-stretch: 0;
-    border-radius: 5px;
-    background: Theme.selection;
+    border-radius: 10px;
+    background: Theme.brand.with-alpha(Theme.dark ? 0.18 : 0.11);
     border-width: 1px;
-    border-color: Theme.selection-line;
+    border-color: Theme.brand.with-alpha(Theme.dark ? 0.36 : 0.24);
     accessible-role: none;
     HorizontalLayout {
-        padding-left: 5px;
-        padding-right: 5px;
+        padding-left: 6px;
+        padding-right: 6px;
         spacing: 3px;
         alignment: center;
         Image {
@@ -221,13 +378,13 @@ export component PinBadge inherits Rectangle {
             height: 11px;
             y: (parent.height - self.height) / 2;
             source: @image-url("../assets/icons/pin.svg");
-            colorize: Theme.brand;
+            colorize: Theme.icon-brand;
         }
         Text {
             text: "置顶";
             font-size: 10.5px;
             font-weight: 600;
-            color: Theme.brand;
+            color: Theme.icon-brand;
             vertical-alignment: center;
             accessible-role: none;
         }
@@ -235,13 +392,13 @@ export component PinBadge inherits Rectangle {
 }
 
 export component MatchBadge inherits Rectangle {
-    width: 54px;
-    height: 19px;
+    width: 58px;
+    height: 20px;
     horizontal-stretch: 0;
-    border-radius: 5px;
-    background: Theme.surface-muted;
+    border-radius: 10px;
+    background: Theme.glass-control;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.glass-control-line;
     accessible-role: none;
     Text {
         text: "当前窗口";
@@ -260,26 +417,32 @@ export component StatusBanner inherits Rectangle {
     in property <bool> compact;
     height: max(root.compact ? 30px : 34px, message.preferred-height + (root.compact ? 12px : 16px));
     vertical-stretch: 0;
-    border-radius: Theme.control-radius;
+    border-radius: 10px;
     border-width: 1px;
-    background: root.success ? Theme.success-soft : Theme.warning-soft;
+    background: (root.success ? Theme.success-soft : Theme.warning-soft).with-alpha(Theme.dark ? 0.92 : 0.94);
     border-color: root.success ? Theme.success-line : Theme.warning-line;
     Rectangle {
-        x: 4px;
-        y: 5px;
+        x: 8px; y: 1px; width: max(0px, parent.width - 16px); height: 1px;
+        background: Theme.glass-specular;
+        accessible-role: none;
+    }
+    Rectangle {
+        x: 5px;
+        y: 6px;
         width: 3px;
-        height: parent.height - 10px;
+        height: parent.height - 12px;
         border-radius: 1.5px;
         background: root.success ? Theme.success : Theme.warning;
         accessible-role: none;
     }
     message := Text {
-        x: 15px;
+        x: 16px;
         y: (parent.height - self.height) / 2;
-        width: parent.width - 27px;
+        width: parent.width - 28px;
         text: root.text;
         wrap: word-wrap;
         font-size: root.compact ? 12px : 13px;
+        font-weight: 600;
         color: root.success ? Theme.success : Theme.warning;
     }
 }
@@ -291,15 +454,20 @@ export component SegmentedTab inherits Rectangle {
     callback clicked();
     private property <bool> key-held;
     forward-focus: focus-scope;
-    border-radius: 7px;
-    border-width: focus-scope.has-focus && root.enabled ? 1.5px : root.selected ? 1px : 0px;
-    border-color: focus-scope.has-focus && root.enabled ? Theme.brand : Theme.card-line;
-    background: root.selected ? Theme.surface-raised : pointer.has-hover && root.enabled ? Theme.hover : transparent;
+    border-radius: 8px;
+    border-width: focus-scope.has-focus && root.enabled ? 1.5px : root.selected ? 1px : pointer.has-hover && root.enabled ? 1px : 0px;
+    border-color: focus-scope.has-focus && root.enabled ? Theme.brand : root.selected ? Theme.glass-control-line : Theme.glass-line-subtle;
+    background: root.selected ? Theme.glass-control-hover : pointer.has-hover && root.enabled ? Theme.glass-control : transparent;
     opacity: pointer.pressed && root.enabled ? 0.85 : 1;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    if root.selected: Rectangle {
+        x: 7px; y: 1px; width: max(0px, parent.width - 14px); height: 1px;
+        background: Theme.glass-specular-strong;
+        accessible-role: none;
+    }
     Text {
         x: 8px;
         width: parent.width - 16px;
@@ -316,7 +484,7 @@ export component SegmentedTab inherits Rectangle {
     if root.selected: Rectangle {
         x: (parent.width - self.width) / 2;
         y: parent.height - 3px;
-        width: min(22px, parent.width - 20px);
+        width: min(24px, parent.width - 20px);
         height: 2px;
         border-radius: 1px;
         background: Theme.brand;
@@ -362,39 +530,98 @@ export component Button inherits Rectangle {
     out property <bool> hovered: pointer.has-hover;
     private property <bool> key-held;
     private property <bool> has-icon: root.icon.width > 0;
-    private property <color> fg: !root.enabled ? Theme.muted : root.primary ? (root.danger ? Theme.on-danger : Theme.on-brand) : root.danger ? Theme.danger : root.muted-label ? Theme.muted : Theme.ink;
+    private property <bool> wallpaper-mode: root.fill-alpha < 1;
+    private property <color> fg: !root.enabled ? Theme.muted : root.primary ? (root.danger ? Theme.on-danger : Theme.on-brand) : root.danger ? Theme.icon-danger : root.muted-label ? Theme.muted : Theme.ink;
+    private property <color> icon-fg: !root.enabled ? Theme.muted : root.primary ? (root.danger ? Theme.on-danger : Theme.on-brand).with-alpha(0.94) : root.danger ? Theme.icon-danger : (root.selected || pointer.has-hover) ? Theme.icon-brand : Theme.icon;
     forward-focus: focus-scope;
-    min-width: root.text == "" ? 36px : max(64px, label.preferred-width + (root.has-icon ? 20px : 0px) + root.label-padding * 2);
-    height: menu ? 30px : Theme.control-height;
+    min-width: root.text == "" ? 36px : max(64px, label.preferred-width + (root.has-icon ? 22px : 0px) + root.label-padding * 2);
+    height: menu ? 31px : Theme.control-height;
     horizontal-stretch: menu ? 1 : 0;
     vertical-stretch: 0;
-    border-radius: menu ? 6px : Theme.control-radius;
+    border-radius: menu ? 8px : Theme.control-radius;
     border-width: focus-scope.has-focus && enabled ? 1.5px : 1px;
-    border-color: !enabled ? Theme.line-subtle : focus-scope.has-focus ? (danger ? Theme.danger : Theme.brand) : primary ? (danger ? Theme.danger : pointer.has-hover ? Theme.brand-hover : Theme.brand) : selected ? (danger ? Theme.danger-line : Theme.selection-line) : pointer.has-hover ? (danger ? Theme.danger-line : subtle || menu ? transparent : Theme.selection-line) : subtle || menu ? transparent : danger ? Theme.danger-line : Theme.line;
-    private property <color> fill: !enabled ? Theme.surface-muted : primary ? (danger ? Theme.danger : pointer.has-hover ? Theme.brand-hover : Theme.brand) : selected || pointer.has-hover ? (danger ? Theme.danger-soft : subtle && !selected ? Theme.hover : Theme.selection) : subtle || menu ? transparent : Theme.surface;
-    background: self.fill.transparentize(1 - (root.primary ? max(0.86, root.fill-alpha) : root.fill-alpha));
-    opacity: pointer.pressed && enabled ? 0.85 : 1;
+    border-color: !enabled ? Theme.glass-line-subtle
+        : focus-scope.has-focus ? (danger ? Theme.danger : Theme.brand)
+        : primary ? (danger ? Theme.danger : pointer.has-hover ? Theme.brand-hover : Theme.brand)
+        : selected ? (danger ? Theme.danger-line : Theme.selection-line)
+        : pointer.has-hover ? (danger ? Theme.danger-line : menu ? transparent : subtle ? Theme.glass-control-line : Theme.selection-line)
+        : subtle || menu ? transparent
+        : danger ? Theme.danger-line : Theme.glass-control-line;
+    private property <color> rest-fill: root.wallpaper-mode
+        ? (danger ? Theme.danger-soft : Theme.surface)
+        : (danger ? Theme.danger-glass : Theme.glass-control);
+    private property <color> hover-fill: root.wallpaper-mode
+        ? (danger ? Theme.danger-soft : subtle ? Theme.hover : Theme.selection)
+        : (danger ? Theme.danger-soft : Theme.glass-control-hover);
+    private property <color> fill: !enabled ? Theme.glass-card-muted
+        : primary ? (danger ? Theme.danger : pointer.has-hover ? Theme.brand-hover : Theme.brand)
+        : menu ? (selected || pointer.has-hover ? (danger ? Theme.danger-soft : Theme.selection) : transparent)
+        : selected ? (danger ? Theme.danger-soft : Theme.selection)
+        : pointer.has-hover ? root.hover-fill
+        : subtle ? transparent : root.rest-fill;
+    background: root.wallpaper-mode
+        ? self.fill.transparentize(1 - (root.primary ? max(0.86, root.fill-alpha) : root.fill-alpha))
+        : self.fill;
+    opacity: pointer.pressed && enabled ? 0.86 : 1;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    if root.primary && root.enabled: Rectangle {
+        x: max(parent.border-radius * 0.75, 8px);
+        y: 1px;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: Theme.dark ? #ffffff62 : #ffffff92;
+        accessible-role: none;
+    }
+    if root.primary && root.enabled: Rectangle {
+        x: max(parent.border-radius * 0.75, 8px);
+        y: parent.height - 2px;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: #00000022;
+        accessible-role: none;
+    }
+    if !root.primary && !root.menu && root.enabled && (!root.subtle || pointer.has-hover || root.selected): Rectangle {
+        x: max(parent.border-radius * 0.75, 8px);
+        y: 1px;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: Theme.glass-specular-strong;
+        accessible-role: none;
+    }
+    if !root.primary && !root.menu && root.enabled && (!root.subtle || pointer.has-hover || root.selected): Rectangle {
+        x: max(parent.border-radius * 0.75, 8px);
+        y: parent.height - 2px;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: Theme.glass-caustic;
+        accessible-role: none;
+    }
+    if root.menu && (root.selected || pointer.has-hover) && root.enabled: Rectangle {
+        x: 2px; y: 7px; width: 2.5px; height: parent.height - 14px;
+        border-radius: 1.5px;
+        background: root.danger ? Theme.icon-danger : Theme.icon-brand;
+        accessible-role: none;
+    }
     HorizontalLayout {
         x: root.menu ? 10px : root.label-padding;
         width: parent.width - (root.menu ? 20px : root.label-padding * 2);
         height: parent.height;
-        spacing: root.has-icon && root.text != "" ? (root.menu ? 8px : 6px) : 0px;
+        spacing: root.has-icon && root.text != "" ? (root.menu ? 8px : 7px) : 0px;
         alignment: root.menu ? start : center;
         if root.has-icon: Image {
-            width: root.menu ? 13px : 14px;
-            height: root.menu ? 13px : 14px;
+            width: root.menu ? 14px : 15px;
+            height: root.menu ? 14px : 15px;
             y: (parent.height - self.height) / 2;
             source: root.icon;
-            colorize: root.fg;
+            colorize: root.icon-fg;
         }
         label := Text {
             text: root.text;
             font-size: root.label-font-size;
-            font-weight: root.primary || root.selected ? 600 : 400;
+            font-weight: root.primary || root.selected ? 600 : 500;
             color: root.fg;
             horizontal-alignment: root.menu ? left : center;
             vertical-alignment: center;
@@ -437,19 +664,20 @@ export component SearchField inherits Rectangle {
     in property <string> placeholder-text;
     in property <bool> enabled: true;
     in property <float> fill-alpha: 1;
+    in property <bool> glass;
     in property <string> label;
     callback edited();
     callback accepted();
     callback key-pressed(KeyEvent) -> EventResult;
-    private property <bool> translucent: root.fill-alpha < 1;
+    private property <bool> custom-mode: root.fill-alpha < 1 || root.glass;
     public function focus-input() {
-        if (root.translucent) { photo-input.focus(); }
+        if (root.custom-mode) { photo-input.focus(); }
         else { native-input.focus(); }
     }
 
     native-input := LineEdit {
         width: parent.width; height: parent.height;
-        visible: !root.translucent;
+        visible: !root.custom-mode;
         enabled: self.visible && root.enabled;
         text <=> root.text; placeholder-text: root.placeholder-text;
         accessible-label: root.label;
@@ -458,21 +686,34 @@ export component SearchField inherits Rectangle {
         key-pressed(event) => { root.key-pressed(event) }
     }
     Rectangle {
-        visible: root.translucent;
-        border-radius: 4px; border-width: 1px; border-color: Theme.line;
-        background: Theme.surface.with-alpha(root.fill-alpha);
+        visible: root.custom-mode;
+        border-radius: Theme.control-radius; border-width: 1px;
+        border-color: photo-input.has-focus ? Theme.brand.with-alpha(0.55) : Theme.glass-control-line;
+        background: root.fill-alpha < 1 ? Theme.surface.with-alpha(root.fill-alpha) : Theme.glass-input;
+        Rectangle {
+            x: 10px; y: 1px; width: max(0px, parent.width - 20px); height: 1px;
+            background: Theme.glass-specular;
+            accessible-role: none;
+        }
         TouchArea {
-            enabled: root.translucent && root.enabled;
+            enabled: root.custom-mode && root.enabled;
             mouse-cursor: MouseCursor.text;
             clicked => { photo-input.focus(); }
         }
+        Image {
+            x: 11px; y: (parent.height - self.height) / 2;
+            width: 14px; height: 14px;
+            source: @image-url("../assets/icons/search.svg");
+            colorize: photo-input.has-focus ? Theme.icon-brand : Theme.icon-muted;
+            accessible-role: none;
+        }
         viewport := Rectangle {
-            x: 12px; width: parent.width - 24px - (clear-button.visible ? clear-button.width : 0px);
+            x: 31px; width: parent.width - 43px - (clear-button.visible ? clear-button.width : 0px);
             height: parent.height; clip: true;
             Text {
                 x: 0px; y: 0px; width: parent.width; height: parent.height;
                 visible: root.text == "" && photo-input.preedit-text == "";
-                text: root.placeholder-text; color: Theme.text; vertical-alignment: center; horizontal-alignment: left;
+                text: root.placeholder-text; color: root.fill-alpha < 1 ? Theme.text : Theme.muted; vertical-alignment: center; horizontal-alignment: left;
                 accessible-role: none;
             }
             ContextMenuArea {
@@ -491,7 +732,7 @@ export component SearchField inherits Rectangle {
                     x: clamp(self.scroll-x, min(0px, viewport.width - self.width), 0px);
                     width: max(viewport.width, self.preferred-width + 2px);
                     height: viewport.height;
-                    enabled: root.translucent && root.enabled;
+                    enabled: root.custom-mode && root.enabled;
                     text <=> root.text;
                     changed text => { if (self.text == "") { self.scroll-x = 0px; } }
                     single-line: true;
@@ -515,64 +756,230 @@ export component SearchField inherits Rectangle {
         clear-button := Button {
             visible: root.enabled && (photo-input.has-focus || self.focused) && root.text != "";
             x: parent.width - self.width - 5px; y: (parent.height - self.height) / 2;
-            width: 24px; height: 24px; label-padding: 4px;
+            width: 24px; height: 24px; border-radius: 12px; label-padding: 4px;
             text: "×"; label-font-size: 18px;
             accessible-label: "清除搜索";
             subtle: true;
             clicked => { root.text = ""; root.edited(); photo-input.focus(); }
         }
         if photo-input.has-focus: Rectangle {
-            x: 4px; width: parent.width - 8px; y: parent.height - 2px; height: 2px;
+            x: 10px; width: max(0px, parent.width - 20px); y: parent.height - 2px; height: 2px;
             border-radius: 1px; background: Theme.brand;
         }
     }
 }
 
-export component FilterComboBox inherits Rectangle {
+export component GlassComboBox inherits Rectangle {
     in property <[string]> model;
     in property <bool> enabled: true;
-    in-out property <int> current-index;
+    in-out property <int> current-index: 0;
+    out property <string> current-value: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
     in property <float> fill-alpha: 1;
     in property <string> label;
     callback selected(string);
-    private property <bool> translucent: root.fill-alpha < 1;
-    forward-focus: native;
-    native := ComboBox {
-        width: parent.width; height: parent.height;
-        model: root.model;
-        enabled: root.enabled;
-        current-index <=> root.current-index;
-        accessible-label: root.label;
-        opacity: root.translucent ? 0 : 1;
-        selected(value) => { root.selected(value); }
+    out property <bool> has-focus: (focus-scope.has-focus || root.popup-has-focus) && root.enabled;
+    private property <bool> popup-has-focus;
+    private property <int> highlighted-index: 0;
+    private property <length> item-height: 32px;
+    private property <length> popup-padding: 5px;
+    private property <int> visible-items: min(6, max(1, root.model.length));
+    private property <length> popup-scroll-y: -max(0, root.highlighted-index - root.visible-items + 1) * root.item-height;
+
+    function select-index(index: int) {
+        if (!root.enabled || root.model.length == 0) { return; }
+        let clamped = clamp(index, 0, root.model.length - 1);
+        root.current-index = clamped;
+        root.highlighted-index = clamped;
+        root.selected(root.model[clamped]);
     }
-    if root.translucent: Rectangle {
-        border-radius: 4px;
-        border-width: 1px; border-color: Theme.line;
-        background: (hover-area.has-hover ? Theme.hover : Theme.surface).with-alpha(root.fill-alpha);
+    function move-highlight(index: int) {
+        if (!root.enabled || root.model.length == 0) { return; }
+        root.highlighted-index = clamp(index, 0, root.model.length - 1);
+    }
+    function open-popup() {
+        if (!root.enabled || root.model.length == 0) { return; }
+        root.highlighted-index = clamp(root.current-index, 0, root.model.length - 1);
+        root.popup-has-focus = true;
+        dropdown.show();
+    }
+    function close-popup() {
+        root.popup-has-focus = false;
+        dropdown.close();
+    }
+
+    height: Theme.control-height;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    border-radius: Theme.control-radius;
+    border-width: 1px;
+    border-color: root.has-focus ? Theme.brand.with-alpha(0.55) : pointer.has-hover && root.enabled ? Theme.selection-line : Theme.glass-control-line;
+    background: !root.enabled
+        ? Theme.glass-card-muted
+        : root.fill-alpha < 1
+            ? (pointer.has-hover ? Theme.hover : Theme.surface).with-alpha(root.fill-alpha)
+            : (pointer.has-hover ? Theme.glass-control-hover : Theme.glass-input);
+    forward-focus: focus-scope;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-expanded: root.popup-has-focus;
+    accessible-value: root.current-value;
+    accessible-action-expand => { root.open-popup(); }
+
+    Rectangle {
+        x: 10px; y: 1px; width: max(0px, parent.width - 20px); height: 1px;
+        background: Theme.glass-specular;
         accessible-role: none;
-        if native.has-focus: Rectangle {
-            x: 4px; width: parent.width - 8px; y: parent.height - 2px; height: 2px;
-            border-radius: 1px; background: Theme.brand;
+    }
+    if root.has-focus: Rectangle {
+        x: 10px; width: max(0px, parent.width - 20px); y: parent.height - 2px; height: 2px;
+        border-radius: 1px; background: Theme.brand;
+        accessible-role: none;
+    }
+    Text {
+        x: 12px; width: max(0px, parent.width - 36px); height: parent.height;
+        text: root.current-value;
+        color: root.enabled ? Theme.ink : Theme.muted;
+        font-size: 13.5px;
+        horizontal-alignment: left; vertical-alignment: center; overflow: elide;
+        accessible-role: none;
+    }
+    Path {
+        x: parent.width - 21px; y: (parent.height - self.height) / 2;
+        width: 10px; height: 7px; viewbox-width: 10; viewbox-height: 7;
+        commands: "M1 1.5 L5 5.5 L9 1.5";
+        stroke: root.enabled ? Theme.icon-muted : Theme.muted; stroke-width: 1.45px;
+        accessible-role: none;
+    }
+    focus-scope := FocusScope {
+        width: parent.width; height: parent.height;
+        enabled: root.enabled;
+        changed has-focus => { if (self.has-focus) { root.popup-has-focus = false; } }
+        key-pressed(event) => {
+            if (!self.enabled) { return reject; }
+            if (event.text == Key.UpArrow) { root.select-index(root.current-index - 1); return accept; }
+            if (event.text == Key.DownArrow) { root.select-index(root.current-index + 1); return accept; }
+            if (event.text == Key.Return || event.text == " ") { root.open-popup(); return accept; }
+            return reject;
         }
-        Text {
-            x: 11px; width: parent.width - 39px; height: parent.height;
-            text: native.current-value; color: root.enabled ? Theme.ink : Theme.muted;
-            horizontal-alignment: left; vertical-alignment: center; overflow: elide; accessible-role: none;
-        }
-        Path {
-            x: parent.width - 22px; y: (parent.height - self.height) / 2;
-            width: 10px; height: 8px; viewbox-width: 10; viewbox-height: 8;
-            commands: "M1 2 L5 6 L9 2";
-            stroke: root.enabled ? Theme.ink : Theme.muted; stroke-width: 1.4px;
-            accessible-role: none;
-        }
-        hover-area := TouchArea {
+        pointer := TouchArea {
             enabled: root.enabled;
-            mouse-cursor: MouseCursor.pointer;
-            clicked => { native.focus(); native.accessible-action-expand(); }
+            mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+            clicked => { focus-scope.focus(); root.open-popup(); }
+            scroll-event(event) => {
+                if (!root.has-focus) { return reject; }
+                if (event.delta-y < -2px) { root.select-index(root.current-index + 1); return accept; }
+                if (event.delta-y > 2px) { root.select-index(root.current-index - 1); return accept; }
+                return reject;
+            }
         }
     }
+    dropdown := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: root.width;
+        height: root.visible-items * root.item-height + root.popup-padding * 2;
+        close-policy: close-on-click-outside;
+        forward-focus: popup-fs;
+        popup-fs := FocusScope {
+            changed has-focus => { root.popup-has-focus = self.has-focus; }
+            key-pressed(event) => {
+                if (event.text == Key.UpArrow) { root.move-highlight(root.highlighted-index - 1); return accept; }
+                if (event.text == Key.DownArrow) { root.move-highlight(root.highlighted-index + 1); return accept; }
+                if (event.text == Key.Home) { root.move-highlight(0); return accept; }
+                if (event.text == Key.End) { root.move-highlight(root.model.length - 1); return accept; }
+                if (event.text == Key.Return || event.text == " ") {
+                    root.select-index(root.highlighted-index);
+                    root.close-popup();
+                    focus-scope.focus();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.highlighted-index = root.current-index;
+                    root.close-popup();
+                    focus-scope.focus();
+                    return accept;
+                }
+                return reject;
+            }
+            Rectangle {
+                width: parent.width; height: parent.height;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Theme.glass-menu-line;
+                background: Theme.glass-menu;
+                Rectangle {
+                    x: 10px; y: 1px; width: max(0px, parent.width - 20px); height: 1px;
+                    background: Theme.glass-specular-strong;
+                    accessible-role: none;
+                }
+                ScrollView {
+                    x: root.popup-padding; y: root.popup-padding;
+                    width: parent.width - root.popup-padding * 2;
+                    height: parent.height - root.popup-padding * 2;
+                    content-width: self.visible-width;
+                    content-y: root.popup-scroll-y;
+                    accessible-role: list;
+                    accessible-label: root.label;
+                    accessible-item-count: root.model.length;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 0px;
+                        padding-right: root.model.length > root.visible-items ? 12px : 0px;
+                        for value[index] in root.model: Rectangle {
+                            property <bool> is-current: index == root.current-index;
+                            property <bool> is-highlighted: index == root.highlighted-index;
+                            height: root.item-height;
+                            border-radius: 7px;
+                            accessible-role: list-item;
+                            accessible-label: value;
+                            accessible-item-index: index;
+                            accessible-item-selectable: true;
+                            accessible-item-selected: self.is-highlighted;
+                            accessible-action-default => {
+                                root.select-index(index);
+                                root.close-popup();
+                                focus-scope.focus();
+                            }
+                            background: self.is-highlighted
+                                ? Theme.selection.with-alpha(Theme.dark ? 0.92 : 0.96)
+                                : item-touch.has-hover
+                                    ? (Theme.dark ? #ffffff1c : Theme.brand.with-alpha(0.09))
+                                    : transparent;
+                            if self.is-current: Rectangle {
+                                x: 3px; y: 7px; width: 2.5px; height: parent.height - 14px;
+                                border-radius: 1.5px; background: Theme.brand;
+                                accessible-role: none;
+                            }
+                            Text {
+                                x: 12px; width: max(0px, parent.width - 22px); height: parent.height;
+                                text: value;
+                                font-size: 13px;
+                                font-weight: parent.is-current || parent.is-highlighted ? 600 : 400;
+                                color: Theme.ink;
+                                horizontal-alignment: left; vertical-alignment: center; overflow: elide;
+                                accessible-role: none;
+                            }
+                            item-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                moved => { root.highlighted-index = index; }
+                                clicked => {
+                                    root.select-index(index);
+                                    root.close-popup();
+                                    focus-scope.focus();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FilterComboBox inherits GlassComboBox {
+    in property <bool> glass;
 }
 
 export component ListEmpty inherits Rectangle {
@@ -593,25 +1000,32 @@ export component ListEmpty inherits Rectangle {
         width: min(parent.width - 24px, 420px);
         height: empty-content.preferred-height;
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        border-radius: 10px; background: root.backing;
+        border-radius: 12px; background: root.backing;
+        border-width: 1px; border-color: Theme.glass-line;
         accessible-role: none;
     }
     empty-content := VerticalLayout {
-        padding: 12px; spacing: 8px; alignment: center;
+        padding: 16px; spacing: 9px; alignment: center;
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: 40px; height: 40px;
-                border-radius: 10px; background: Theme.surface-muted;
+                width: 46px; height: 46px;
+                border-radius: 13px; background: Theme.glass-card-muted;
+                border-width: 1px; border-color: Theme.glass-line;
                 accessible-role: none;
+                Rectangle {
+                    x: 9px; y: 1px; width: parent.width - 18px; height: 1px;
+                    background: Theme.glass-specular;
+                    accessible-role: none;
+                }
                 Image {
-                    width: 18px; height: 18px;
-                    source: root.icon; colorize: Theme.muted;
+                    width: 22px; height: 22px;
+                    source: root.icon; colorize: Theme.icon-brand;
                 }
             }
         }
         Text {
-            text: root.title; color: Theme.ink; font-size: 14px; font-weight: 600;
+            text: root.title; color: Theme.ink; font-size: 14.5px; font-weight: 700;
             horizontal-alignment: center;
         }
         Text {
@@ -688,23 +1102,83 @@ export component WindowControl inherits Rectangle {
     in property <bool> maximized;
     in property <bool> nc-hovered;
     in property <bool> enabled: true;
+    in property <bool> pill-inset;
     in property <string> label;
     callback clicked();
     private property <bool> active-hover: root.enabled && (pointer.has-hover || root.nc-hovered);
-    private property <color> icon-color: !root.enabled ? Theme.muted : root.kind == 2 && root.active-hover ? #ffffff : Theme.text;
+    private property <color> icon-color: !root.enabled ? Theme.muted : root.kind == 2 && root.active-hover ? #ffffff : root.active-hover ? Theme.ink : Theme.icon;
     width: 36px;
     height: 30px;
-    border-radius: 6px;
-    background: !root.active-hover ? root.resting-background : root.kind == 2 ? Theme.close-hover : Theme.hover;
+    border-radius: 8px;
+    background: root.pill-inset ? transparent : !root.active-hover ? root.resting-background : root.kind == 2 ? Theme.close-hover : Theme.glass-control-hover;
     opacity: pointer.pressed && root.enabled ? 0.82 : 1;
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    if root.pill-inset && root.active-hover: Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-radius: 7px;
+        background: root.kind == 2 ? Theme.close-hover : Theme.glass-control-hover;
+        accessible-role: none;
+    }
+    if !root.pill-inset && (root.resting-background.alpha > 0 || root.active-hover): Rectangle {
+        x: max(root.border-radius * 0.65, 6px); y: 1px;
+        width: max(0px, parent.width - 2 * self.x); height: 1px;
+        background: Theme.glass-specular-strong;
+        accessible-role: none;
+    }
     Image {
-        x: 12px; y: 9px; width: 12px; height: 12px;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 13px; height: 13px;
         colorize: root.icon-color;
         source: root.kind == 0 ? @image-url("../assets/window/minimize.svg") : root.kind == 2 ? @image-url("../assets/window/close.svg") : root.maximized ? @image-url("../assets/window/restore.svg") : @image-url("../assets/window/maximize.svg");
+    }
+    pointer := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ThemeSwatch inherits Rectangle {
+    in property <string> label;
+    in property <color> primary-tone;
+    in property <color> secondary-tone;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 30px;
+    border-radius: 15px;
+    border-width: root.selected ? 1.5px : 1px;
+    border-color: root.selected ? Theme.brand : pointer.has-hover ? Theme.selection-line : Theme.glass-control-line;
+    background: root.selected ? Theme.selection.with-alpha(Theme.dark ? 0.85 : 0.92) : pointer.has-hover ? Theme.glass-control-hover : Theme.glass-control;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 7px; padding-right: 10px; spacing: 6px; alignment: center;
+        Rectangle {
+            width: 20px; height: 14px; y: (parent.height - self.height) / 2;
+            accessible-role: none;
+            Rectangle {
+                x: 0px; y: 1px; width: 12px; height: 12px; border-radius: 6px;
+                background: root.primary-tone;
+                border-width: 1px; border-color: #ffffff88;
+                accessible-role: none;
+            }
+            Rectangle {
+                x: 8px; y: 1px; width: 12px; height: 12px; border-radius: 6px;
+                background: root.secondary-tone;
+                border-width: 1px; border-color: #ffffff88;
+                accessible-role: none;
+            }
+        }
+        Text {
+            text: root.label; font-size: 11.5px; font-weight: root.selected ? 600 : 500;
+            color: root.selected ? Theme.ink : Theme.text; vertical-alignment: center;
+            accessible-role: none;
+        }
     }
     pointer := TouchArea {
         enabled: root.enabled;
@@ -716,14 +1190,25 @@ export component WindowControl inherits Rectangle {
 export component BrandMark inherits Rectangle {
     width: 38px;
     height: 38px;
-    border-radius: 11px;
-    background: Theme.brand;
-    border-width: 1px;
-    border-color: Theme.brand-hover;
+    background: transparent;
     Image {
-        source: @image-url("../assets/keyisle-mark.svg");
-        colorize: Theme.on-brand;
         width: parent.width;
         height: parent.height;
+        image-fit: contain;
+        source: Theme.scheme == 1
+            ? @image-url("../assets/keyisle-blue.svg")
+            : Theme.scheme == 2
+            ? @image-url("../assets/keyisle-violet.svg")
+            : Theme.scheme == 3
+            ? @image-url("../assets/keyisle-graphite.svg")
+            : Theme.scheme == 4
+            ? @image-url("../assets/keyisle-aurora.svg")
+            : Theme.scheme == 5
+            ? @image-url("../assets/keyisle-sunset.svg")
+            : Theme.scheme == 6
+            ? @image-url("../assets/keyisle-forest.svg")
+            : Theme.scheme == 7
+            ? @image-url("../assets/keyisle-amber.svg")
+            : @image-url("../assets/keyisle.svg");
     }
 }

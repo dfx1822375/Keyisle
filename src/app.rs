@@ -568,7 +568,7 @@ enum JobResult {
         vault: Vault,
         result: Result<(usize, Option<VaultCache>), String>,
     },
-    WallpaperLoaded(u64, Result<Option<(image::DynamicImage, i32)>, String>),
+    WallpaperLoaded(u64, Result<Option<(wallpaper::WallpaperPixels, i32)>, String>),
     WallpaperImported(u64, Result<wallpaper::ImportedWallpaper, String>),
     Reset(Result<(), String>),
     Unlock(u64, Result<Vault, String>),
@@ -2784,6 +2784,15 @@ fn bind(
             let state = state.clone();
             Timer::single_shot(Duration::ZERO, move || {
                 if let Some(ui) = weak.upgrade() {
+                    if ui.get_live_backdrop()
+                        && let Ok(id) = window_id(&ui)
+                    {
+                        ui.set_live_backdrop(platform::apply_live_backdrop(
+                            id,
+                            ui.get_effective_dark(),
+                            ui.get_compact(),
+                        ));
+                    }
                     if !ui.get_compact() || ui.window().is_visible() {
                         refresh(&ui, &mut state.borrow_mut());
                     }
@@ -2877,7 +2886,7 @@ fn show_panel(
     }
     if ui.get_compact() {
         ui.window().set_minimized(false);
-        platform::present_popup(window_id(ui)?, target)?;
+        platform::present_popup(window_id(ui)?, target, !reopening)?;
     } else {
         let delay = if ui.window().is_minimized() {
             state
@@ -2976,13 +2985,57 @@ fn current_session(state: &RefCell<State>) -> Rc<RefCell<Session>> {
     state.borrow().session.clone()
 }
 
-pub fn run() -> Result<(), String> {
+fn dx12_gpu_available(settings: &slint::wgpu_30::WGPUSettings) -> bool {
+    use slint::wgpu_30::wgpu;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: settings.backends,
+        flags: settings.instance_flags,
+        backend_options: settings.backend_options.clone(),
+        memory_budget_thresholds: settings.instance_memory_budget_thresholds,
+        display: None,
+    });
+    let mut ctx = std::task::Context::from_waker(std::task::Waker::noop());
+    let fut = std::pin::pin!(instance.enumerate_adapters(settings.backends));
+    match std::future::Future::poll(fut, &mut ctx) {
+        std::task::Poll::Ready(adapters) => adapters
+            .into_iter()
+            .any(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu),
+        std::task::Poll::Pending => false,
+    }
+}
+
+fn select_backend() -> Result<bool, String> {
+    use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+    let mut wgpu_settings = slint::wgpu_30::WGPUSettings::default();
+    wgpu_settings.backends = slint::wgpu_30::wgpu::Backends::DX12;
+    wgpu_settings.backend_options.dx12.presentation_system =
+        slint::wgpu_30::wgpu::Dx12SwapchainKind::DxgiFromVisual;
+    if dx12_gpu_available(&wgpu_settings)
+        && slint::BackendSelector::new()
+            .backend_name("winit".into())
+            .renderer_name("femtovg-wgpu".into())
+            .require_wgpu_30(slint::wgpu_30::WGPUConfiguration::Automatic(wgpu_settings))
+            .with_winit_window_attributes_hook(|attributes| {
+                attributes
+                    .with_transparent(true)
+                    .with_no_redirection_bitmap(true)
+            })
+            .select()
+            .is_ok()
+    {
+        return Ok(true);
+    }
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("software".into())
         .with_winit_window_attributes_hook(|attributes| attributes.with_transparent(false))
         .select()
-        .map_err(|e| e.to_string())?;
+        .map(|()| false)
+        .map_err(|e| e.to_string())
+}
+
+pub fn run() -> Result<(), String> {
+    let gpu_transparent = select_backend()?;
     let root = if let Some(path) = std::env::var_os("PASSWORD_MANAGER_DATA_DIR") {
         PathBuf::from(path)
     } else {
@@ -3022,7 +3075,7 @@ pub fn run() -> Result<(), String> {
         Shortcut::load(&root)?
     };
     let theme = if reset_boot {
-        0
+        windows_password_manager::settings::DEFAULT_THEME
     } else {
         windows_password_manager::settings::load_theme(&root)?
     };
@@ -3248,6 +3301,7 @@ pub fn run() -> Result<(), String> {
         let weak = ui.as_weak();
         let modifiers = Cell::new(slint::winit_030::winit::keyboard::ModifiersState::empty());
         let rounded_bounds = Cell::new(None);
+        let backdrop_dark = Cell::new(None::<bool>);
         let layout_cache = geometry_cache.clone();
         let layout_timer = geometry_timer.clone();
         let layout_paused = geometry_paused.clone();
@@ -3366,8 +3420,11 @@ pub fn run() -> Result<(), String> {
                         event,
                         WindowEvent::Focused(true) | WindowEvent::Occluded(false)
                     ) {
-                        ui.set_system_dark(platform::system_dark());
-                        ui.invoke_apply_appearance();
+                        let dark = platform::system_dark();
+                        if ui.get_system_dark() != dark {
+                            ui.set_system_dark(dark);
+                            ui.invoke_apply_appearance();
+                        }
                     }
                     if let Ok(id) = window_id(&ui) {
                         if let Err(message) = platform::configure_frameless_window(
@@ -3435,13 +3492,26 @@ pub fn run() -> Result<(), String> {
                         if bounds.0 > 0 && bounds.1 > 0 && rounded_bounds.get() != Some(bounds) {
                             rounded_bounds.set(Some(bounds));
                             if let Ok(id) = window_id(&ui) {
-                                platform::round_window(
+                                ui.set_system_popup_frame(platform::round_window(
                                     id,
                                     ui.get_window_radius(),
                                     window.scale_factor() as f64,
-                                );
+                                    ui.get_compact(),
+                                ));
                             }
                         }
+                    }
+                    let dark = ui.get_effective_dark();
+                    if gpu_transparent
+                        && backdrop_dark.get() != Some(dark)
+                        && let Ok(id) = window_id(&ui)
+                    {
+                        backdrop_dark.set(Some(dark));
+                        ui.set_live_backdrop(platform::apply_live_backdrop(
+                            id,
+                            dark,
+                            ui.get_compact(),
+                        ));
                     }
                     // Apply protection after winit has created and sized the visible native window.
                     if capture_protection.get()
@@ -3556,17 +3626,22 @@ pub fn run() -> Result<(), String> {
     }
     let wallpaper_generation = Rc::new(Cell::new(None::<u64>));
     let wallpaper_serial = Rc::new(Cell::new(0u64));
-    let wallpaper_draft = Rc::new(RefCell::new(None::<Vec<u8>>));
+    let wallpaper_dialog_open = Rc::new(Cell::new(false));
+    let saved_wallpaper_preview = Rc::new(RefCell::new(slint::Image::default()));
+    let wallpaper_draft = Rc::new(RefCell::new(
+        None::<(Vec<u8>, slint::Image, slint::Image, slint::Image)>,
+    ));
     {
         let weak = main.as_weak();
         let serial = wallpaper_serial.clone();
         let draft = wallpaper_draft.clone();
+        let saved_preview = saved_wallpaper_preview.clone();
         main.on_reset_wallpaper_draft(move || {
             if let Some(ui) = weak.upgrade() {
                 serial.set(serial.get().wrapping_add(1));
                 draft.borrow_mut().take();
                 ui.set_wallpaper_importing(false);
-                ui.set_wallpaper_preview(ui.get_wallpaper_image());
+                ui.set_wallpaper_preview(saved_preview.borrow().clone());
                 ui.set_wallpaper_transparency_choice(ui.get_wallpaper_transparency());
                 ui.set_wallpaper_revision(0);
             }
@@ -3577,10 +3652,12 @@ pub fn run() -> Result<(), String> {
         let state = main_state.clone();
         let session = session.clone();
         let serial = wallpaper_serial.clone();
+        let dialog_open = wallpaper_dialog_open.clone();
         let jobs = jobs.clone();
         main.on_choose_wallpaper(move || {
             let Some(ui) = weak.upgrade() else { return };
-            if !available(&state.borrow())
+            if dialog_open.get()
+                || !available(&state.borrow())
                 || !ui.get_settings_open()
                 || ui.get_wallpaper_loading()
                 || ui.get_wallpaper_importing()
@@ -3588,33 +3665,55 @@ pub fn run() -> Result<(), String> {
                 return;
             }
             ui.invoke_cancel_recording();
-            let result = (|| {
-                let directory = std::env::var_os("USERPROFILE")
-                    .map(|path| PathBuf::from(path).join("Pictures"))
-                    .filter(|path| path.is_dir())
-                    .unwrap_or_else(|| session.borrow().root.clone());
-                let request = serial.get();
-                if let Some(path) =
-                    platform::choose_path(window_id(&ui)?, &directory, FileDialog::Wallpaper)?
-                    && serial.get() == request
-                    && available(&state.borrow())
-                    && ui.get_settings_open()
-                {
-                    ui.set_wallpaper_importing(true);
-                    state.borrow().clock.touch();
-                    let jobs = jobs.clone();
-                    std::thread::spawn(move || {
-                        jobs.send(JobResult::WallpaperImported(
-                            request,
-                            wallpaper::import(&path),
-                        ));
-                    });
+            dialog_open.set(true);
+            let weak = weak.clone();
+            let state = state.clone();
+            let session = session.clone();
+            let serial = serial.clone();
+            let dialog_open = dialog_open.clone();
+            let jobs = jobs.clone();
+            // Defer modal COM file picker to next tick so the button click repaints cleanly first.
+            Timer::single_shot(Duration::ZERO, move || {
+                let Some(ui) = weak.upgrade() else {
+                    dialog_open.set(false);
+                    return;
+                };
+                let result = (|| {
+                    if !available(&state.borrow())
+                        || !ui.get_settings_open()
+                        || ui.get_wallpaper_loading()
+                        || ui.get_wallpaper_importing()
+                    {
+                        return Ok::<_, String>(());
+                    }
+                    let directory = std::env::var_os("USERPROFILE")
+                        .map(|path| PathBuf::from(path).join("Pictures"))
+                        .filter(|path| path.is_dir())
+                        .unwrap_or_else(|| session.borrow().root.clone());
+                    let request = serial.get();
+                    if let Some(path) =
+                        platform::choose_path(window_id(&ui)?, &directory, FileDialog::Wallpaper)?
+                        && serial.get() == request
+                        && available(&state.borrow())
+                        && ui.get_settings_open()
+                    {
+                        ui.set_wallpaper_importing(true);
+                        state.borrow().clock.touch();
+                        let jobs = jobs.clone();
+                        std::thread::spawn(move || {
+                            jobs.send(JobResult::WallpaperImported(
+                                request,
+                                wallpaper::import(&path),
+                            ));
+                        });
+                    }
+                    Ok(())
+                })();
+                dialog_open.set(false);
+                if let Err(message) = result {
+                    ui.set_status(message.into());
                 }
-                Ok::<_, String>(())
-            })();
-            if let Err(message) = result {
-                ui.set_status(message.into());
-            }
+            });
         });
     }
     {
@@ -3647,6 +3746,7 @@ pub fn run() -> Result<(), String> {
             let session_sync = session.clone();
             let wallpaper_generation = wallpaper_generation.clone();
             let wallpaper_jobs = jobs.clone();
+            let saved_preview = saved_wallpaper_preview.clone();
             ui.on_session_changed(move || {
                 let current = session_sync.borrow();
                 let unlocked = current.is_unlocked();
@@ -3676,6 +3776,7 @@ pub fn run() -> Result<(), String> {
                             window
                                 .set_wallpaper_transparency(wallpaper::DEFAULT_TRANSPARENCY as f32);
                         }
+                        *saved_preview.borrow_mut() = slint::Image::default();
                         main.set_wallpaper_loading(false);
                         main.invoke_reset_wallpaper_draft();
                     }
@@ -4063,6 +4164,7 @@ pub fn run() -> Result<(), String> {
         let save_update_ctrl = update_ctrl.clone();
         let save_jobs = jobs.clone();
         let wallpaper_draft = wallpaper_draft.clone();
+        let saved_preview = saved_wallpaper_preview.clone();
         ui.on_save_settings(move || {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -4117,7 +4219,10 @@ pub fn run() -> Result<(), String> {
                     if wallpaper_changed {
                         wallpaper::save(
                             &root,
-                            wallpaper_draft.borrow().as_deref(),
+                            wallpaper_draft
+                                .borrow()
+                                .as_ref()
+                                .map(|(png, _, _, _)| png.as_slice()),
                             wallpaper_preview.size().width == 0,
                             new_transparency,
                         )?;
@@ -4145,7 +4250,21 @@ pub fn run() -> Result<(), String> {
                         window.set_screen_protection_choice(protect_screen);
                         window.set_auto_update_choice(check_updates);
                         if wallpaper_changed {
-                            window.set_wallpaper_image(wallpaper_preview.clone());
+                            if wallpaper_preview.size().width == 0 {
+                                window.set_wallpaper_image(slint::Image::default());
+                                if !window.get_compact() {
+                                    *saved_preview.borrow_mut() = slint::Image::default();
+                                }
+                            } else if let Some((_, full, frosted, preview)) =
+                                wallpaper_draft.borrow().as_ref()
+                            {
+                                if !window.get_compact() {
+                                    window.set_wallpaper_image(full.clone());
+                                    *saved_preview.borrow_mut() = preview.clone();
+                                } else {
+                                    window.set_wallpaper_image(frosted.clone());
+                                }
+                            }
                             window.set_wallpaper_transparency(new_transparency as f32);
                         }
                         window.invoke_apply_appearance();
@@ -4616,9 +4735,11 @@ pub fn run() -> Result<(), String> {
                         main.set_wallpaper_loading(false);
                         match result {
                             Ok(Some((pixels, transparency))) => {
-                                let image = wallpaper::slint_image(pixels);
+                                main.set_wallpaper_image(wallpaper::slint_image(pixels.original));
+                                popup.set_wallpaper_image(wallpaper::slint_image(pixels.frosted));
+                                *saved_wallpaper_preview.borrow_mut() =
+                                    wallpaper::slint_image(pixels.preview);
                                 for window in [&main, &popup] {
-                                    window.set_wallpaper_image(image.clone());
                                     window.set_wallpaper_transparency(transparency as f32);
                                 }
                                 main.invoke_reset_wallpaper_draft();
@@ -4637,8 +4758,14 @@ pub fn run() -> Result<(), String> {
                         }
                         match result {
                             Ok(asset) => {
-                                main.set_wallpaper_preview(wallpaper::slint_image(asset.pixels));
-                                *wallpaper_draft.borrow_mut() = Some(asset.png);
+                                let preview = wallpaper::slint_image(asset.pixels.preview);
+                                main.set_wallpaper_preview(preview.clone());
+                                *wallpaper_draft.borrow_mut() = Some((
+                                    asset.png,
+                                    wallpaper::slint_image(asset.pixels.original),
+                                    wallpaper::slint_image(asset.pixels.frosted),
+                                    preview,
+                                ));
                                 main.set_wallpaper_revision(
                                     main.get_wallpaper_revision().wrapping_add(1),
                                 );

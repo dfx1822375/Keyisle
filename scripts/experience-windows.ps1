@@ -12,6 +12,7 @@ public static class ExperienceNative {
  [DllImport("user32.dll")]public static extern int ReleaseDC(IntPtr h,IntPtr dc);
  [DllImport("gdi32.dll")]public static extern uint GetPixel(IntPtr dc,int x,int y);
  [DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")]public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
 }
 '@
 [ExperienceNative]::SetThreadDpiAwarenessContext([IntPtr](-4))|Out-Null
@@ -34,20 +35,20 @@ $previous=$env:PASSWORD_MANAGER_DATA_DIR;$env:PASSWORD_MANAGER_DATA_DIR=$DataDir
 $script:process=$null;$receiver=[Windows.Forms.Form]::new();$receiver.Text='目标页面 · Local account input';$receiver.Width=520;$receiver.Height=200;$receiverEdit=[Windows.Forms.TextBox]::new();$receiverEdit.Width=430;$receiverEdit.Left=20;$receiverEdit.Top=40;$receiver.Controls.Add($receiverEdit)
 trap {Write-Output $_.Exception.Message;Write-Output $_.ScriptStackTrace;try{Capture 'failure.png'}catch{};throw}
 try{
- StartApp;Capture '01-create.png';SetEdit 0 'GUI-Master-Only!2026';SetEdit 1 'GUI-Master-Only!2026';Button '创建密码库';Pause 1500
+ StartApp -NoFocus;Capture '01-create.png';SetEdit 0 'GUI-Master-Only!2026';SetEdit 1 'GUI-Master-Only!2026';Button '创建密码库';Pause 1500
  foreach($item in @(@('企业邮箱','mail.user'),@('aTrust 测试','vpn.user'))){Button '新增账号';SetEdit 0 $item[0];SetEdit 1 $item[1];SetEdit 2 'Example-Only!2026';Button '保存账号'}
  Button '新增账号';SetEdit 0 '空用户名回归';SetEdit 2 'Example-Only!2026';Button '保存账号'
  $h=[IntPtr](Main).Current.NativeWindowHandle;$s=[ExperienceNative]::GetDpiForWindow($h)/96.0
  [ExperienceNative]::SetWindowPos($h,[IntPtr]::Zero,120,90,[int](840*$s),[int](610*$s),4)|Out-Null;Pause 800
  $before=(Main).Current.BoundingRectangle;Assert (Test-Path (Join-Path $DataDir 'window.txt')) 'Layout not saved'
- StopApp;StartApp;Assert (TextExists '解锁密码库') 'Cold start did not stay locked';Unlock;Pause 700
+ StopApp;StartApp -NoFocus;Assert (TextExists '解锁密码库') 'Cold start did not stay locked';Unlock;Pause 700
  $after=(Main).Current.BoundingRectangle
  Assert ([Math]::Abs($before.Width-$after.Width) -le 3 -and [Math]::Abs($before.Height-$after.Height) -le 3) 'Cold restart lost window dimensions'
  Assert ([Math]::Abs($before.Left-$after.Left) -le 3 -and [Math]::Abs($before.Top-$after.Top) -le 3) 'Cold restart lost window position'
- Button '最大化或还原窗口';Pause 700;StopApp;StartApp;Unlock;Pause 700
+ Button '最大化或还原窗口';Pause 700;StopApp;StartApp -NoFocus;Unlock;Pause 700
  Assert ([ExperienceNative]::IsZoomed([IntPtr](Main).Current.NativeWindowHandle)) 'Cold restart lost maximized preference';Button '最大化或还原窗口'
  StopApp;$values=[IO.File]::ReadAllLines((Join-Path $DataDir 'window.txt'));$values[0]='80000';$values[1]='80000';$values[2]='81260';$values[3]='80915';[IO.File]::WriteAllLines((Join-Path $DataDir 'window.txt'),$values)
- StartApp;Unlock;Pause 700;$r=(Main).Current.BoundingRectangle;$area=[Windows.Forms.Screen]::FromHandle([IntPtr](Main).Current.NativeWindowHandle).WorkingArea
+ StartApp -NoFocus;Unlock;Pause 700;$r=(Main).Current.BoundingRectangle;$area=[Windows.Forms.Screen]::FromHandle([IntPtr](Main).Current.NativeWindowHandle).WorkingArea
  Assert ($r.Left -ge $area.Left-2 -and $r.Top -ge $area.Top-2 -and $r.Right -le $area.Right+2 -and $r.Bottom -le $area.Bottom+2) 'Off-screen saved layout did not return to the work area'
  Capture '02-layout-restored.png'
  Write-Output 'PASS: cold restart preserves normal size/position and maximized state; missing-monitor coordinates return to the work area.'
@@ -80,6 +81,26 @@ try{
  $rr=$receiverEdit.Bounds;$point=$receiverEdit.PointToScreen([Drawing.Point]::new(30,12));[ExperienceNative]::SetCursorPos($point.X,$point.Y)|Out-Null;Pause 200
  [Windows.Forms.SendKeys]::SendWait('^%p');Pause 700;$pop=Popup
  Assert ((Red (Canvas $pop)) -lt 80) 'Popup did not receive dark mode'
+ $popupHandle=[IntPtr]$pop.Current.NativeWindowHandle
+ Assert ([VaultTestNative]::GetForegroundWindow() -eq $popupHandle) 'Quick fill must be foreground before dragging'
+ $beforeDrag=$pop.Current.BoundingRectangle
+ $popupDpi=[ExperienceNative]::GetDpiForWindow($popupHandle)/96.0
+ $x=[int]($beforeDrag.Left+180*$popupDpi);$y=[int]($beforeDrag.Top+22*$popupDpi)
+ [ExperienceNative]::SetCursorPos($x,$y)|Out-Null
+ [ExperienceNative]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+ try {
+  for($step=1;$step -le 8;$step++){
+   [ExperienceNative]::SetCursorPos($x+8*$step,$y+4*$step)|Out-Null
+   Pause 55
+  }
+ }finally{[ExperienceNative]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
+ Pause 450
+ $moved=(Popup).Current.BoundingRectangle
+ Assert ($moved.Left -gt $beforeDrag.Left+20 -and $moved.Top -gt $beforeDrag.Top+10) 'Dragging the quick-fill header did not move the window'
+ [Windows.Forms.SendKeys]::SendWait('^%p');Pause 550
+ $pop=Popup;$reopened=$pop.Current.BoundingRectangle
+ Assert ([Math]::Abs($reopened.Left-$moved.Left) -le 2 -and [Math]::Abs($reopened.Top-$moved.Top) -le 2) 'Reopening the visible popup reset its dragged position'
+ Write-Output 'PASS: mouse-dragging the quick-fill header moves it and reopening preserves the new position.'
  $texts=@(Visible $pop ([Windows.Automation.AutomationElement]::ControlTypeProperty) ([Windows.Automation.ControlType]::Text)|ForEach-Object{$_.Current.Name})
  Assert (@($texts|Where-Object{$_ -like '*powershell*目标页面*Local account input*'}).Count -gt 0) 'Popup omitted application/window-page title'
  Assert (@($texts|Where-Object{$_ -match '^原输入框$|^原窗口 · 鼠标位置$'}).Count -gt 0) 'Popup omitted the input location source'
@@ -103,7 +124,7 @@ try{
  Capture '09-popup-status.png' $pop
  Write-Output 'PASS: fill error stays inside the compact popup without changing its height.'
  [Windows.Forms.SendKeys]::SendWait('^+m');Pause 700;Assert ($receiverEdit.Text -eq '') 'Management shortcut filled receiver'
- StopApp;StartApp;Assert ((Red (Canvas)) -lt 80) 'Dark theme did not survive cold startup';Capture '07-unlock-dark.png';Unlock
+ StopApp;StartApp -NoFocus;Assert ((Red (Canvas)) -lt 80) 'Dark theme did not survive cold startup';Capture '07-unlock-dark.png';Unlock
  Button '设置';Combo '外观模式' 0;Button '保存设置';$appsLight=1;try{$appsLight=(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme).AppsUseLightTheme}catch{}
  Assert (((Red (Canvas)) -lt 80) -eq ($appsLight -eq 0)) 'Follow-system mode disagrees with Windows application preference'
  Capture '08-settings-system.png';Button '返回账号列表'

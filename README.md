@@ -63,7 +63,7 @@ Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+A
   </p>
 </details>
 
-<sub>Screenshots show the current development build with a demo vault, fictional accounts, and a sample sign-in form. The app UI is in Simplified Chinese.</sub>
+<sub>Screenshots use a demo vault, fictional accounts, and a sample sign-in form. The app UI is in Simplified Chinese.</sub>
 
 ---
 

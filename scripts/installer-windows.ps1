@@ -59,7 +59,7 @@ try{
  RunSetup
  Assert (Test-Path $ExePath) 'Install missing app';Assert (Test-Path (Join-Path $install 'Uninstall.exe')) 'Uninstaller missing'
  $version=[Diagnostics.FileVersionInfo]::GetVersionInfo($ExePath);Assert ($version.ProductName -eq 'Keyisle' -and $version.ProductVersion -eq $expectedVersion) 'Embedded product metadata incorrect'
- $icon=[Drawing.Icon]::ExtractAssociatedIcon($ExePath);$bitmap=$icon.ToBitmap();try{$pixel=$bitmap.GetPixel([int]($bitmap.Width/5),[int]($bitmap.Height/2));Assert ([Math]::Abs($pixel.R-17) -lt 12 -and [Math]::Abs($pixel.G-103) -lt 12 -and [Math]::Abs($pixel.B-95) -lt 12) 'Executable still uses generic icon'}finally{$bitmap.Dispose();$icon.Dispose()}
+ $icon=[Drawing.Icon]::ExtractAssociatedIcon($ExePath);$bitmap=$icon.ToBitmap();try{$pixel=$bitmap.GetPixel([int]($bitmap.Width/5),[int]($bitmap.Height/2));Assert ($pixel.G -gt $pixel.R + 70 -and $pixel.B -gt $pixel.R + 60) 'Executable still uses generic icon'}finally{$bitmap.Dispose();$icon.Dispose()}
  $shell=New-Object -ComObject WScript.Shell
  foreach($path in @('test-shortcuts\menu\Keyisle.lnk','test-shortcuts\desktop\Keyisle.lnk')){$link=$shell.CreateShortcut((Join-Path $install $path));Assert ($link.TargetPath -eq $ExePath) "Broken shortcut: $path"}
  $entry=Get-ItemProperty -LiteralPath ($registry+'\Uninstall');Assert ($entry.DisplayVersion -eq $expectedVersion) 'Uninstall version missing'

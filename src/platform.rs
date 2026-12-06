@@ -12,8 +12,13 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    Graphics::Gdi::{
-        ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    Graphics::{
+        Dwm::{
+            DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
+            DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+        },
+        Gdi::{ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
     },
     System::{
         DataExchange::{
@@ -23,13 +28,17 @@ use windows_sys::Win32::{
         Diagnostics::Debug::{
             SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX, SetErrorMode,
         },
-        LibraryLoader::{GetModuleHandleW, LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories},
+        LibraryLoader::{
+            GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32,
+            SetDefaultDllDirectories,
+        },
         Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
         RemoteDesktop::*,
         SystemInformation::GetTickCount,
         Threading::{AttachThreadInput, CreateMutexW, GetCurrentProcessId, GetCurrentThreadId},
     },
     UI::{
+        Controls::MARGINS,
         HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
         Input::KeyboardAndMouse::*,
         Shell::*,
@@ -600,7 +609,11 @@ pub fn activate(window: usize) {
     }
 }
 
-pub fn present_popup(window: usize, target: Option<Target>) -> Result<(), String> {
+pub fn present_popup(window: usize, target: Option<Target>, reposition: bool) -> Result<(), String> {
+    if !reposition {
+        activate(window);
+        return Ok(());
+    }
     unsafe {
         let hwnd = window as HWND;
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
@@ -1445,19 +1458,143 @@ pub fn finish_hello(
     }
 }
 
-pub fn round_window(window: usize, radius: f32, scale: f64) {
+pub fn apply_live_backdrop(window: usize, dark: bool, compact: bool) -> bool {
+    const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMSBT_NONE: i32 = 1;
+    const WCA_ACCENT_POLICY: u32 = 19;
+    const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+
+    #[repr(C)]
+    struct AccentPolicy {
+        accent_state: u32,
+        accent_flags: u32,
+        gradient_color: u32,
+        animation_id: u32,
+    }
+
+    #[repr(C)]
+    struct WindowCompositionAttribData {
+        attrib: u32,
+        pv_data: *mut std::ffi::c_void,
+        cb_data: usize,
+    }
+
+    type SetWindowCompositionAttributeFn =
+        unsafe extern "system" fn(hwnd: HWND, data: *mut WindowCompositionAttribData) -> i32;
+
+    unsafe {
+        let hwnd = window as HWND;
+        if hwnd.is_null() {
+            return false;
+        }
+        let disable_bb = DWM_BLURBEHIND {
+            dwFlags: DWM_BB_ENABLE,
+            fEnable: 0,
+            hRgnBlur: null_mut(),
+            fTransitionOnMaximized: 0,
+        };
+        let _ = DwmEnableBlurBehindWindow(hwnd, &disable_bb);
+
+        let dark_mode: i32 = if dark { 1 } else { 0 };
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            std::ptr::from_ref(&dark_mode).cast(),
+            size_of_val(&dark_mode) as u32,
+        );
+
+        let full_frame = MARGINS {
+            cxLeftWidth: -1,
+            cxRightWidth: -1,
+            cyTopHeight: -1,
+            cyBottomHeight: -1,
+        };
+        if DwmExtendFrameIntoClientArea(hwnd, &full_frame) < 0 {
+            return false;
+        }
+
+        // Disable Win11's focus-dropping system backdrop so WCA Acrylic stays live
+        // behind our DirectComposition swapchain both when focused and unfocused.
+        let none = DWMSBT_NONE;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            std::ptr::from_ref(&none).cast(),
+            size_of_val(&none) as u32,
+        );
+
+        let user32_name: Vec<u16> = "user32.dll\0".encode_utf16().collect();
+        let user32 = GetModuleHandleW(user32_name.as_ptr());
+        if !user32.is_null() {
+            if let Some(proc) =
+                GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr().cast())
+            {
+                let set_wca: SetWindowCompositionAttributeFn = std::mem::transmute(proc);
+                // 0xAABBGGRR: subtle luminance tint so live desktop Gaussian Acrylic shines through.
+                let tint: u32 = match (dark, compact) {
+                    (true, true) => 0x34_24_18_10,
+                    (true, false) => 0x52_24_18_10,
+                    (false, true) => 0x16_fe_f9_f4,
+                    (false, false) => 0x2c_fe_f9_f4,
+                };
+                let mut policy = AccentPolicy {
+                    accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+                    accent_flags: 0,
+                    gradient_color: tint,
+                    animation_id: 0,
+                };
+                let mut data = WindowCompositionAttribData {
+                    attrib: WCA_ACCENT_POLICY,
+                    pv_data: std::ptr::from_mut(&mut policy).cast(),
+                    cb_data: size_of::<AccentPolicy>(),
+                };
+                return set_wca(hwnd, &mut data) != 0;
+            }
+        }
+        false
+    }
+}
+
+pub fn round_window(window: usize, radius: f32, scale: f64, compact: bool) -> bool {
     unsafe {
         let window = window as HWND;
         if IsIconic(window) != 0 {
-            return;
+            return false;
         }
         if IsZoomed(window) != 0 {
+            let corners = DWMWCP_DONOTROUND;
+            let _ = DwmSetWindowAttribute(
+                window,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                std::ptr::from_ref(&corners).cast(),
+                size_of_val(&corners) as u32,
+            );
             windows_sys::Win32::Graphics::Gdi::SetWindowRgn(window, null_mut(), 1);
-            return;
+            return false;
+        }
+        let corners = DWMWCP_ROUND;
+        if DwmSetWindowAttribute(
+            window,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            std::ptr::from_ref(&corners).cast(),
+            size_of_val(&corners) as u32,
+        ) >= 0
+        {
+            if compact {
+                let margins = MARGINS {
+                    cxLeftWidth: -1,
+                    cxRightWidth: -1,
+                    cyTopHeight: -1,
+                    cyBottomHeight: -1,
+                };
+                let _ = DwmExtendFrameIntoClientArea(window, &margins);
+            }
+            windows_sys::Win32::Graphics::Gdi::SetWindowRgn(window, null_mut(), 1);
+            return compact;
         }
         let mut bounds: RECT = zeroed();
         if GetWindowRect(window, &mut bounds) == 0 {
-            return;
+            return false;
         }
         let diameter = (radius as f64 * scale * 2.0).round() as i32;
         let region = windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(
@@ -1473,6 +1610,7 @@ pub fn round_window(window: usize, radius: f32, scale: f64) {
         {
             windows_sys::Win32::Graphics::Gdi::DeleteObject(region);
         }
+        false
     }
 }
 

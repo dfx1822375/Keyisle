@@ -951,6 +951,7 @@ const RESET_SETTINGS: &[&str] = &[
     "lock-settings.txt",
     "launch-settings.txt",
     "theme.txt",
+    "theme-palette.txt",
     "appearance.txt",
     "screen-protection.txt",
     "auto-update.txt",
@@ -961,6 +962,7 @@ const RESET_SETTINGS: &[&str] = &[
     "lock-settings.tmp",
     "launch-settings.tmp",
     "theme.tmp",
+    "theme-palette.tmp",
     "appearance.tmp",
     "screen-protection.tmp",
     "auto-update.tmp",
@@ -976,6 +978,7 @@ const RESET_SETTINGS: &[&str] = &[
     "settings-rollback-6.tmp",
     "settings-rollback-7.tmp",
     "settings-rollback-8.tmp",
+    "settings-rollback-9.tmp",
     crate::settings::WALLPAPER_FILE,
     crate::settings::WALLPAPER_TEMP,
 ];

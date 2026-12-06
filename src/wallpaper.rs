@@ -20,8 +20,26 @@ const MAX_SOURCE_PIXELS: u64 = 16 * 1024 * 1024;
 const DISPLAY_WIDTH: u32 = 1920;
 const DISPLAY_HEIGHT: u32 = 1080;
 
+pub struct WallpaperPixels {
+    pub original: DynamicImage,
+    pub frosted: DynamicImage,
+    pub preview: DynamicImage,
+}
+
+impl WallpaperPixels {
+    fn new(original: DynamicImage) -> Self {
+        let preview = original.resize(368, 188, ResizeFilter::Triangle);
+        let frosted = preview.blur(4.5);
+        Self {
+            original,
+            frosted,
+            preview,
+        }
+    }
+}
+
 pub struct ImportedWallpaper {
-    pub pixels: DynamicImage,
+    pub pixels: WallpaperPixels,
     pub png: Vec<u8>,
 }
 
@@ -105,7 +123,7 @@ pub fn import(path: &Path) -> Result<ImportedWallpaper, String> {
         DynamicImage::ImageRgb8(image.into_rgb8())
     };
     let mut png = Vec::new();
-    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
         .write_image(
             pixels.as_bytes(),
             pixels.width(),
@@ -116,7 +134,7 @@ pub fn import(path: &Path) -> Result<ImportedWallpaper, String> {
     if png.len() as u64 + 1 > WALLPAPER_LIMIT {
         return Err("处理后的背景图片过大。".into());
     }
-    Ok(ImportedWallpaper { pixels, png })
+    Ok(ImportedWallpaper { pixels: WallpaperPixels::new(pixels), png })
 }
 
 fn read_transparency(value: u8) -> Result<i32, String> {
@@ -141,7 +159,7 @@ fn open_saved(path: &Path) -> io::Result<File> {
     File::open(path)
 }
 
-pub fn load(root: &Path) -> Result<Option<(DynamicImage, i32)>, String> {
+pub fn load(root: &Path) -> Result<Option<(WallpaperPixels, i32)>, String> {
     let file = match open_saved(&root.join(WALLPAPER_FILE)) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -155,7 +173,7 @@ pub fn load(root: &Path) -> Result<Option<(DynamicImage, i32)>, String> {
         DISPLAY_HEIGHT,
         u64::from(DISPLAY_WIDTH * DISPLAY_HEIGHT),
     )?;
-    Ok(Some((pixels, transparency)))
+    Ok(Some((WallpaperPixels::new(pixels), transparency)))
 }
 
 pub fn save(

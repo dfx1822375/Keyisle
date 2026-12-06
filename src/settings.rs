@@ -8,11 +8,12 @@ const BACKUP_DIRECTORY: &str = "backup-directory.txt";
 pub const WALLPAPER_FILE: &str = "wallpaper.bin";
 pub const WALLPAPER_TEMP: &str = "wallpaper.tmp";
 pub const WALLPAPER_LIMIT: u64 = 10 * 1024 * 1024;
-const FILES: [&str; 9] = [
+const FILES: [&str; 10] = [
     "shortcut.txt",
     "lock-settings.txt",
     "launch-settings.txt",
     "theme.txt",
+    "theme-palette.txt",
     "appearance.txt",
     "screen-protection.txt",
     "auto-update.txt",
@@ -67,31 +68,88 @@ fn backup_path(value: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+pub const DEFAULT_THEME: i32 = 4;
+const THEME_PALETTE_FILE: &str = "theme-palette.txt";
+
+fn parse_theme_name(name: &str) -> Result<i32, String> {
+    match name {
+        "teal" => Ok(0),
+        "blue" => Ok(1),
+        "violet" => Ok(2),
+        "graphite" => Ok(3),
+        "aurora" => Ok(4),
+        "sunset" => Ok(5),
+        "forest" => Ok(6),
+        "amber" => Ok(7),
+        _ => Err("配色设置无效，请保留文件并检查。".into()),
+    }
+}
+
+fn legacy_fallback_theme(index: i32) -> i32 {
+    match index {
+        0 | 4 | 6 => 0, // teal (closest fallback for aurora & forest)
+        1 => 1,         // blue
+        2 | 5 => 2,     // violet (closest fallback for sunset)
+        3 | 7 => 3,     // graphite (closest fallback for amber)
+        _ => 0,
+    }
+}
+
+fn theme_name(index: i32) -> Result<&'static str, String> {
+    match index {
+        0 => Ok("teal"),
+        1 => Ok("blue"),
+        2 => Ok("violet"),
+        3 => Ok("graphite"),
+        4 => Ok("aurora"),
+        5 => Ok("sunset"),
+        6 => Ok("forest"),
+        7 => Ok("amber"),
+        _ => Err("配色选项无效。".into()),
+    }
+}
+
 pub fn load_theme(root: &Path) -> Result<i32, String> {
-    match fs::read_to_string(root.join("theme.txt")) {
-        Ok(text) => match text.trim() {
-            "teal" => Ok(0),
-            "blue" => Ok(1),
-            "violet" => Ok(2),
-            "graphite" => Ok(3),
-            _ => Err("配色设置无效，请保留文件并检查。".into()),
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
-        Err(_) => Err("无法读取配色设置。".into()),
+    let base = match fs::read_to_string(root.join("theme.txt")) {
+        Ok(text) => Some(parse_theme_name(text.trim())?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err("无法读取配色设置。".into()),
+    };
+    let extended = match fs::read_to_string(root.join(THEME_PALETTE_FILE)) {
+        Ok(text) => Some(parse_theme_name(text.trim())?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err("无法读取配色设置。".into()),
+    };
+    match (base, extended) {
+        // Respect a newer legacy choice saved by 1.5.0 if theme.txt diverged from the fallback.
+        (Some(base_idx), Some(ext_idx)) if base_idx != legacy_fallback_theme(ext_idx) => {
+            Ok(base_idx)
+        }
+        (_, Some(ext_idx)) => Ok(ext_idx),
+        (Some(base_idx), None) => Ok(base_idx),
+        (None, None) => Ok(DEFAULT_THEME),
     }
 }
 
 pub fn save_theme(root: &Path, index: i32) -> Result<(), String> {
-    let name = match index {
-        0 => "teal",
-        1 => "blue",
-        2 => "violet",
-        3 => "graphite",
-        _ => return Err("配色选项无效。".into()),
-    };
+    let full_name = theme_name(index)?;
+    let legacy_name = theme_name(legacy_fallback_theme(index))?;
+    // Keep theme.txt strictly within the 4 names accepted by release 1.5.0 for safe downgrade.
     let temp = root.join("theme.tmp");
-    fs::write(&temp, format!("{name}\n")).map_err(|_| "无法写入配色设置。")?;
-    fs::rename(temp, root.join("theme.txt")).map_err(|_| "无法保存配色设置。".into())
+    fs::write(&temp, format!("{legacy_name}\n")).map_err(|_| "无法写入配色设置。")?;
+    fs::rename(temp, root.join("theme.txt")).map_err(|_| "无法保存配色设置。")?;
+    let palette_path = root.join(THEME_PALETTE_FILE);
+    if index >= 4 {
+        let palette_temp = root.join("theme-palette.tmp");
+        fs::write(&palette_temp, format!("{full_name}\n")).map_err(|_| "无法写入配色设置。")?;
+        fs::rename(palette_temp, palette_path).map_err(|_| "无法保存配色设置。".into())
+    } else {
+        match fs::remove_file(palette_path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err("无法保存配色设置。".into()),
+        }
+    }
 }
 
 pub fn load_screen_protection(root: &Path) -> Result<bool, String> {
@@ -217,13 +275,25 @@ fn rollback_preserves_exact_files_and_absent_defaults() {
 fn themes_and_screen_protection_round_trip_and_roll_back() {
     let root = std::env::temp_dir().join(format!("theme-settings-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
-    assert_eq!(load_theme(&root).unwrap(), 0);
+    assert_eq!(load_theme(&root).unwrap(), DEFAULT_THEME);
     assert!(!load_screen_protection(&root).unwrap());
     assert!(load_auto_update(&root).unwrap());
-    for index in 0..4 {
+    for index in 0..8 {
         save_theme(&root, index).unwrap();
         assert_eq!(load_theme(&root).unwrap(), index);
+        let legacy = fs::read_to_string(root.join("theme.txt")).unwrap();
+        assert!(matches!(
+            legacy.trim(),
+            "teal" | "blue" | "violet" | "graphite"
+        ));
     }
+    // Extended palette saves 1.5.0-compatible fallback in theme.txt; editing theme.txt in 1.5.0 wins.
+    save_theme(&root, 6).unwrap();
+    assert_eq!(fs::read_to_string(root.join("theme.txt")).unwrap().trim(), "teal");
+    assert_eq!(load_theme(&root).unwrap(), 6);
+    fs::write(root.join("theme.txt"), "blue\n").unwrap();
+    assert_eq!(load_theme(&root).unwrap(), 1);
+    save_theme(&root, 7).unwrap();
     save_screen_protection(&root, true).unwrap();
     save_auto_update(&root, false).unwrap();
     assert!(load_screen_protection(&root).unwrap());
@@ -236,7 +306,7 @@ fn themes_and_screen_protection_round_trip_and_roll_back() {
     save_auto_update(&root, true).unwrap();
     fs::remove_file(root.join(WALLPAPER_FILE)).unwrap();
     snapshot.restore().unwrap();
-    assert_eq!(load_theme(&root).unwrap(), 3);
+    assert_eq!(load_theme(&root).unwrap(), 7);
     assert!(load_screen_protection(&root).unwrap());
     assert!(!load_auto_update(&root).unwrap());
     assert_eq!(fs::read(root.join(WALLPAPER_FILE)).unwrap(), wallpaper);
@@ -247,8 +317,8 @@ fn themes_and_screen_protection_round_trip_and_roll_back() {
         fs::read(root.join(WALLPAPER_FILE)).unwrap(),
         b"new wallpaper"
     );
-    assert!(save_theme(&root, 4).is_err());
-    assert_eq!(load_theme(&root).unwrap(), 3);
+    assert!(save_theme(&root, 8).is_err());
+    assert_eq!(load_theme(&root).unwrap(), 7);
     fs::write(root.join("theme.txt"), "unknown").unwrap();
     assert!(load_theme(&root).is_err());
     fs::write(root.join("auto-update.txt"), "unknown").unwrap();
