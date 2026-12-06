@@ -1,129 +1,179 @@
-# Keyisle
+<p align="right">
+  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-**English** · [简体中文](README.zh-CN.md)
+<h1 align="center">Keyisle</h1>
 
-A lightweight, local password manager for Windows.
+<p align="center">
+  <strong>A lightweight, offline-first local password manager for Windows — built with Rust, Slint WGPU, and SQLCipher.</strong>
+</p>
 
-Keyisle (密屿) keeps your credentials in an encrypted local vault and brings them to the input you choose. Organize accounts with categories and tags, find them with fuzzy search, and fill them from a keyboard-driven popup. Built with Rust, Slint, and SQLCipher.
+<p align="center">
+  <a href="https://github.com/dfx1822375/Keyisle/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20x64-16A34A?style=flat-square&logo=windows11&logoColor=white" alt="Download Latest Windows x64 Release" /></a>
+  <img src="https://img.shields.io/badge/Rust-2024-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust 2024" />
+  <img src="https://img.shields.io/badge/Slint-WGPU%20DX12-2563EB?style=flat-square" alt="Slint WGPU DX12" />
+  <img src="https://img.shields.io/badge/Vault-SQLCipher%20AES--256-0D7C86?style=flat-square" alt="SQLCipher AES-256" />
+  <img src="https://img.shields.io/badge/Autofill-Zero%20Clipboard-7C3AED?style=flat-square" alt="Zero Clipboard Autofill" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square" alt="MIT License" /></a>
+</p>
 
-**[Download the latest release](https://github.com/dfx1822375/Keyisle/releases/latest)** · [Quick start](#quick-start) · [Keyboard shortcuts](#keyboard-shortcuts)
+<p align="center">
+  <a href="./docs/preview.png"><img src="./docs/preview.png" alt="Keyisle in light mode with the Aurora palette, pinned accounts, categories, and tags" width="100%" /></a><br />
+  <sub>The light Aurora palette with live Windows Acrylic. Click any screenshot to open it at full resolution.</sub>
+</p>
 
-![Keyisle account manager showing categories, tags, search, and account entries](docs/preview.png)
+Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+Alt+P` from a browser or desktop app, search by name or pinyin, and fill a credential using the keyboard.
 
-Screenshots use synthetic accounts. The current application interface and the linked technical guides are in Simplified Chinese.
+---
 
-## Install
+## Interface Showcase
 
-**[Open the latest downloads](https://github.com/dfx1822375/Keyisle/releases/latest)** and choose an asset:
+<p align="center">
+  <a href="./docs/screenshots/quick-fill.png"><img src="./docs/screenshots/quick-fill.png" alt="The light-mode Quick Fill popup beside a sample login form, with pinyin search results highlighted" width="100%" /></a><br />
+  <sub><strong>Quick Fill</strong> · Search “youxiang” to find email accounts. Fill the password, username, or both from the keyboard.</sub>
+</p>
 
-| Download | Choose this for |
-| --- | --- |
-| [Windows x64 installer](https://github.com/dfx1822375/Keyisle/releases/latest) — `Keyisle-<version>-Setup-x64.exe` | Recommended. Installation wizard, Start menu entry, optional desktop shortcut, and uninstaller. |
-| [Portable ZIP](https://github.com/dfx1822375/Keyisle/releases/latest) — `Keyisle-<version>-Windows-x64-portable.zip` | Extract the archive and run `Keyisle.exe`. |
-| [SHA256SUMS](https://github.com/dfx1822375/Keyisle/releases/latest) | Compare download hashes with PowerShell's `Get-FileHash -Algorithm SHA256`. |
+<table align="center">
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/settings.png"><img src="./docs/screenshots/settings.png" alt="Light-mode appearance settings and eight palette swatches" width="100%" /></a><br />
+      <sub><strong>Appearance</strong> · Eight palettes, light and dark modes, and optional custom wallpapers</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/verification.png"><img src="./docs/screenshots/verification.png" alt="Light-mode verification dialog showing Windows password, PIN or Hello, and master password" width="100%" /></a><br />
+      <sub><strong>Sensitive entries</strong> · Verify each action using one of three methods</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/account-editor.png"><img src="./docs/screenshots/account-editor.png" alt="Account editor with password generator, category, and tag controls" width="100%" /></a><br />
+      <sub><strong>Account editor</strong> · Generate a password and reuse existing categories and tags</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/backup-manager.png"><img src="./docs/screenshots/backup-manager.png" alt="Encrypted backup list with multiple backups selected" width="100%" /></a><br />
+      <sub><strong>Encrypted backups</strong> · Restore a separate copy or select several backups for deletion</sub>
+    </td>
+  </tr>
+</table>
 
-These links follow the latest published release. No Rust toolchain, database installation, or extra runtime is needed to use the Windows x64 app.
+<details>
+  <summary>View account details</summary>
+  <p align="center">
+    <a href="./docs/screenshots/account-details.png"><img src="./docs/screenshots/account-details.png" alt="Read-only account details with the password masked" width="86%" /></a>
+  </p>
+</details>
 
-The installer runs for the current user, without administrator privileges. Program files default to `%LOCALAPPDATA%\Programs\Keyisle`; vaults and preferences use `%LOCALAPPDATA%\PasswordHelper`. The portable app uses the same data location.
+<sub>Screenshots show the current development build with a demo vault, fictional accounts, and a sample sign-in form. The app UI is in Simplified Chinese.</sub>
 
-Seamless in-place upgrades are supported without manually exiting from the tray: whether upgrading from **About Keyisle** inside the app or running a new `Setup.exe` directly, the running instance is notified to lock the vault and exit gracefully (prompting first if unsaved account edits exist) while keeping all accounts, backups, and preferences intact. Uninstalling also preserves your data. See the [installation and uninstall guide](docs/installation.md).
+---
 
-The current installer is unsigned. Windows may show an unknown-publisher or download-reputation prompt.
+## Feature Highlights
 
-## Quick start
+- **Live Windows Acrylic** layers the frameless interface over the desktop on compatible DX12 systems. Keyisle falls back to software rendering when a compatible GPU is unavailable.
+- **Keyboard search** supports Chinese text, full pinyin, initials, and typo-tolerant matching. With an empty query, pinned accounts come first, followed by window-title matches and recent fills.
+- **Clipboard-free fill** types credentials directly. Form submission stays under your control. A protected copy from the details page clears after 15 seconds or when the vault locks.
+- **Encrypted migration and backups** cover CSV imports from Chrome, Edge, Bitwarden, and KeePass, with duplicate detection and an encrypted backup before import.
+- **Sensitive entries** offer per-action verification with your Windows password, PIN / Hello, or vault master password. Screen capture protection is optional.
 
-1. Create a local vault with a master password of at least 10 characters. A forgotten master password cannot be recovered.
-2. Add an account with a name, username, and password. Categories, tags, a URL, and notes help you organize it.
-3. Click the destination input in your browser or desktop app, then press `Ctrl+Alt+P`.
-4. Search, choose an account with `↑` / `↓`, and press a fill shortcut below. Keyisle never presses Enter to submit the login.
+---
 
-## Find and fill from the keyboard
+## Security & Capabilities
 
-Search names, usernames, categories, tags, and URLs using Chinese text, full pinyin, pinyin initials, multiple terms, or typo-tolerant matching. Matches are highlighted; passwords and notes are excluded from search.
+| Security Area | Behavior & Boundaries |
+| :--- | :--- |
+| **Vault Encryption** | Local SQLCipher database; master password requires at least 10 characters and cannot be recovered if forgotten |
+| **Credential Input** | Unicode simulated keystrokes with zero clipboard usage; elevated apps and secure desktops may reject simulated input |
+| **Protected Copy** | Excluded from Windows Clipboard History and cleared after 15 seconds or when the vault locks |
+| **Sensitive Entries** | Scoped to a single action; Windows account passwords are collected by the system prompt and never stored |
+| **Capture & Session Lock** | Optional `WDA_EXCLUDEFROMCAPTURE`; Windows lock, sleep, session disconnect, and idle timeout lock automatically |
+| **Backup & Reset** | Auto-backup before edits and CSV imports; factory reset clears managed files while preserving external exports (not secure erasure) |
+| **Update Integrity** | Embedded public key verifies ECDSA P-256 signed `update.json`, version monotonicity, and installer SHA-256 |
 
-With an empty query, pinned accounts appear first in both the main list and quick fill, and quick fill then favors matches from the target window title and recent successful fills. Pin up to five accounts from the account context menu. With a query, relevance comes first.
+> Transparency note: Keyisle has not undergone an independent third-party security audit. Automated checks cannot replace an audit or defend against a compromised OS. See the [validation record](docs/validation.md), [storage & backup guide](docs/storage.md), and [installation guide](docs/installation.md).
 
-![Quick-fill popup matching the pinyin query youxiang to a Chinese email account](docs/screenshots/quick-fill.png)
+---
 
-The popup shows the destination application, window or page title, and position source. Selecting an entry does not fill it until you confirm. `Esc` dismisses the popup even when another ordinary application has focus; `Ctrl+Shift+M` opens the main window.
+## Keyboard Shortcuts
 
-Window titles and application history are sorting aids. The usual target checks and sensitive-entry verification still apply.
+| Action | Shortcut | Notes |
+| :--- | :---: | :--- |
+| **Open Quick-Fill Popup** | `Ctrl+Alt+P` | Configurable via live shortcut recording in Settings |
+| **Move Selection** | `↑` / `↓` | Works in both Main Window and Quick Fill |
+| **Fill Password Only** | `Enter` | Never auto-submits login forms |
+| **Fill Username Only** | `Ctrl+Enter` | Handy for two-step login pages |
+| **Fill Username → Tab → Password** | `Shift+Enter` | Trigger from the username field |
+| **Open Main Window** | `Ctrl+Shift+M` | Switch directly from Quick Fill |
+| **Dismiss Popup** | `Esc` | Works even while another ordinary app has focus |
+| **View Account Details** | `Alt+Enter` | Opens read-only view with masked password |
+| **Edit Account** | Double-click / `F2` | Sensitive entries require verification first |
+| **Account Context Menu** | Right-click / `Shift+F10` | Pin (up to 5), view, edit, or delete |
+| **Switch Verification Method** | `Tab` / `Shift+Tab` | Cycles Windows password, PIN / Hello, and master key |
 
-## Manage accounts and sensitive entries
+---
 
-Store categories, tags, URLs, and notes alongside each account. In the editor, choose an existing category or add an existing tag. The built-in random password generator offers 12, 16, or 20 characters and lets you choose whether to include symbols.
+## Install & Quick Start
 
-Use the context menu, double-click, or `F2` to edit. `Alt+Enter` opens read-only details with the password masked by default. Protected copies stay out of Windows Clipboard History and clear after 15 seconds or when the vault locks. Editing a sensitive entry requires its own verification.
+### Download
 
-Mark an entry as sensitive to require verification before viewing, editing, deleting, or filling it. Windows account password verification is the default; `Tab` switches to PIN / Windows Hello or the vault master password. Each approval is limited to the current action. Windows account passwords are collected by the system credentials dialog and are not stored in the vault.
+**[Open the latest GitHub Release](https://github.com/dfx1822375/Keyisle/releases/latest)** and pick a package (per-user install, no administrator privileges or extra runtime required):
 
-![Account editor with password length and symbol options, plus category and tag pickers](docs/screenshots/account-editor.png)
+| Release Asset | Recommended For |
+| :--- | :--- |
+| **`Keyisle-<version>-Setup-x64.exe`** | Recommended. Setup wizard, Start menu entry, optional desktop shortcut, and uninstaller |
+| **`Keyisle-<version>-Windows-x64-portable.zip`** | Portable build — extract and run `Keyisle.exe` directly |
+| **`SHA256SUMS`** | Verify file integrity with PowerShell `Get-FileHash -Algorithm SHA256` |
 
-![Account details grouped into sign-in credentials and organization, with the password masked](docs/screenshots/account-details.png)
+Program files default to `%LOCALAPPDATA%\Programs\Keyisle` and vaults/preferences live in `%LOCALAPPDATA%\PasswordHelper` (shared by installer and portable builds; upgrades and uninstalls preserve your data; the current installer is unsigned so Windows may show an unknown-publisher prompt).
 
-![Sensitive-entry prompt offering Windows password, PIN or Hello, and vault master password](docs/screenshots/verification.png)
+### Quick Start
 
-## Import accounts from CSV
+1. Launch Keyisle and set a master password of at least 10 characters to create your encrypted local vault.
+2. Click **Add account** on the right of the glass dock (or import existing entries via **More → Import CSV** from Chrome, Edge, Bitwarden, or KeePass).
+3. Click the login field in your browser or desktop app and press `Ctrl+Alt+P`.
+4. Search by text, pinyin, or initials, then press `Enter`, `Ctrl+Enter`, or `Shift+Enter` to fill.
 
-Open **More → Import CSV** (or use **Import CSV** on an empty vault) and choose a UTF-8 password export from Chrome, Edge, Bitwarden, or KeePass. Review the counts, then choose **Back up and import**. The import skips matching names and usernames for the same site, keeps existing accounts, and creates one encrypted backup before writing. Bitwarden imports login records. CSV exports contain plain-text passwords and stay where you saved them.
+### Build from Source (WSL2 → Windows x64)
 
-## Appearance, locking, and backups
-
-Choose system, light, or dark appearance with teal, blue, violet, or graphite accents, plus optional window screen-capture protection and automatic background update checks. Record a shortcut by pressing the keys you want, and save appearance, capture protection, shortcut, lock, startup, and update preferences together. The main window supports dragging and resizing and remembers its layout across restarts.
-
-In **Settings → Appearance**, choose a local PNG or JPEG to use as the background in account management and quick fill. Raise **Interface transparency** to show more of the image through the controls and list, then save. Keyisle keeps a local copy and uses a solid background for lock and verification screens.
-
-The default lock timeout is 5 minutes of computer inactivity. Both the timeout and idle basis are configurable. Windows session lock, sleep, and disconnection lock the vault and cancel pending consent or filling. Manual launch opens the main window; automatic startup can remain in the tray.
-
-![Settings for appearance, color, shortcut recording, and automatic locking](docs/screenshots/settings.png)
-
-![Backup manager with multiple backups selected for deletion](docs/screenshots/backup-manager.png)
-
-Keyisle creates encrypted backups before editing existing accounts. Deleting accounts, individually or in a batch, creates no new backup. Choose Batch select in the account list to select and delete multiple accounts. A batch containing a sensitive entry requires one verification.
-
-Set a default backup folder in Settings. Export and restore dialogs open there, and you can browse elsewhere for any individual operation. Backup management lists software-managed backups and database files in the selected folder. You can select multiple backups and confirm deletion with the current vault master password. Restore creates a separate working copy. Changing the master password updates software-managed backups. Manual exports keep their previous password.
-
-Reset requires the current vault master password and confirmation. It removes software-managed vaults, backups, preferences, and startup registration. External exports and unknown files are retained. File deletion is not secure erasure. See [storage and backup behavior](docs/storage.md).
-
-## Keyboard shortcuts
-
-| Action | Shortcut |
-| --- | --- |
-| Open quick-fill popup | `Ctrl+Alt+P`, configurable in Settings |
-| Choose an entry | `↑` / `↓` |
-| Fill password only | `Enter` |
-| Fill username only | `Ctrl+Enter` |
-| Fill username → Tab → password | `Shift+Enter`, starting from the username input |
-| Open main window from popup | `Ctrl+Shift+M` |
-| Dismiss popup | `Esc`, including while another ordinary app has focus |
-| View account details in main window | `Alt+Enter` |
-| Edit account | Double-click or `F2` |
-| Open account context menu | Right-click or `Shift+F10` |
-| Switch verification method | `Tab` / `Shift+Tab` |
-
-## Security and updates
-
-- The vault is encrypted locally with SQLCipher. Filling uses Unicode keyboard simulation and does not pass credentials through the clipboard.
-- Elevated apps, protected inputs, and remote sessions may reject simulated input. Browser fields can share window handles; Keyisle cannot prove a website or field has remained unchanged. Reopen the popup after changing the destination page or input.
-- Global Escape handling applies to the ordinary interactive desktop. Windows secure desktop remains isolated; Keyisle does not record other keystrokes.
-- Keyisle has not undergone an independent security audit. Automated tests cannot replace an audit or protect a compromised operating system.
-- Built-in update checking and seamless in-place upgrades are enabled for both installer and portable deployments: Keyisle verifies an ECDSA P-256 signed `update.json` manifest against its embedded release public key, enforces version monotonicity and SHA-256 integrity, locks the vault, and upgrades in place. Manual downloads remain available on the [latest release page](https://github.com/dfx1822375/Keyisle/releases/latest).
-
-The [validation record](docs/validation.md) separates automated checks from untested manual scenarios, including real aTrust use, successful PIN verification, multiple monitors, and DPI changes. The [acceptance checklist](docs/acceptance.md) and [release process](docs/release.md) provide further details.
-
-## Build from source
-
-For development in WSL2, install Rust, LLVM including `llvm-rc`, cargo-xwin, and Python 3. Building the installer also requires NSIS. Build caches default to `E:\CodexBuild\windows-password-manager`; override with `PASSWORD_MANAGER_BUILD_ROOT`.
+Prerequisites: Rust (1.92+), LLVM including `llvm-rc`, `cargo-xwin`, and Python 3 (plus NSIS for building the installer). Build caches default to `E:\CodexBuild\windows-password-manager` and can be overridden with `PASSWORD_MANAGER_BUILD_ROOT`.
 
 ```bash
+# Run all 44 core Rust unit tests
 bash scripts/test-core.sh
+
+# Cross-compile the Windows x64 Release binary
 bash scripts/build-windows.sh
+
+# Generate third-party notices and build the Windows installer
 python3 scripts/generate-notices.py
 python3 scripts/build-installer.py
 ```
 
-The icon source is `assets/keyisle.svg`; `scripts/generate-icon.ps1` generates the Windows icon sizes and installer sidebar. Release packaging uses an explicit file whitelist and keeps the latest three local release versions and their diagnostics.
+---
+
+## Settings & Customization
+
+All preferences save atomically in one action with automatic snapshot rollback on failure:
+
+| Setting | Options |
+| :--- | :--- |
+| **Appearance Mode** | `Follow System` · `Light` · `Dark` |
+| **Color Palettes (8)** | **Dual-tone**: `Aurora (Default)` · `Sunset` · `Forest` · `Amber`<br />**Classic**: `Teal` · `Blue` · `Violet` · `Graphite` |
+| **Window Background** | Local PNG / JPEG image + live interface transparency slider (auto-frosted in Quick Fill) |
+| **Auto-Lock Policy** | `1` / `5 (Default)` / `15` / `30` / `60 min` · Basis: `Computer Idle` or `Vault Idle` |
+| **Privacy Protection** | Optional window screen-capture protection (`WDA_EXCLUDEFROMCAPTURE`) |
+| **Backups & Startup** | Custom default backup folder · Launch at logon (optional tray start) · Background update checks |
+
+---
+
+## Tech Stack
+
+- **Core & Encryption**: [Rust 2024](https://www.rust-lang.org/), [SQLCipher](https://www.zetetic.net/sqlcipher/) (`rusqlite`), [`zeroize`](https://docs.rs/zeroize/), [`pinyin`](https://docs.rs/pinyin/)
+- **UI & Rendering**: [Slint 1.18](https://slint.dev/), `femtovg-wgpu` (DX12 DirectComposition transparent swapchain) with automatic `renderer-software` fallback
+- **Windows Integration**: [`windows-rs`](https://github.com/microsoft/windows-rs) & [`windows-sys`](https://crates.io/crates/windows-sys) (DWM / Acrylic, Windows Hello / WinRT, UIA / AccessKit, system tray, global hotkeys)
+- **Iconography**: Liquid-crystal key SVG sources in `assets/keyisle*.svg`, compiled into multi-DPI `.ico` and installer artwork via `scripts/generate-icon.ps1`
+
+---
 
 ## License
 
-Keyisle is licensed under [MIT](LICENSE). Dependency notices are included in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The interface is powered by [Slint](https://slint.dev/), with attribution in the application's About page.
+Released under the [MIT License](./LICENSE) · Third-party dependency notices in [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt) · UI powered by [Slint](https://slint.dev/).

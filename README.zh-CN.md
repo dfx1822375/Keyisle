@@ -1,129 +1,179 @@
-# Keyisle
+<p align="right">
+  <a href="./README.md">English</a> · <strong>简体中文</strong>
+</p>
 
-[English](README.md) · **简体中文**
+<h1 align="center">Keyisle</h1>
 
-一款轻量的 Windows 本地密码管理器，中文名为“密屿”。
+<p align="center">
+  <strong>为 Windows 打造的轻量级、零云端本地密码管理器，中文名“密屿”。</strong>
+</p>
 
-Keyisle 使用 Rust、Slint 与 SQLCipher，将账号保存在本地加密密码库中。通过分类和标签整理账号，用模糊搜索快速查找，再从键盘操作的悬浮框填入目标输入框。
+<p align="center">
+  <a href="https://github.com/dfx1822375/Keyisle/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20x64-16A34A?style=flat-square&logo=windows11&logoColor=white" alt="下载 Windows x64 最新版" /></a>
+  <img src="https://img.shields.io/badge/Rust-2024-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust 2024" />
+  <img src="https://img.shields.io/badge/Slint-WGPU%20DX12-2563EB?style=flat-square" alt="Slint WGPU DX12" />
+  <img src="https://img.shields.io/badge/Vault-SQLCipher%20AES--256-0D7C86?style=flat-square" alt="SQLCipher AES-256" />
+  <img src="https://img.shields.io/badge/%E5%AE%89%E5%85%A8-%E9%9B%B6%E5%89%AA%E8%B4%B4%E6%9D%BF%E5%A1%AB%E5%85%85-7C3AED?style=flat-square" alt="零剪贴板填充" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square" alt="MIT 开源协议" /></a>
+</p>
 
-**[下载最新版本](https://github.com/dfx1822375/Keyisle/releases/latest)** · [快速上手](#快速上手) · [键盘快捷键](#键盘快捷键)
+<p align="center">
+  <a href="./docs/preview.png"><img src="./docs/preview.png" alt="极光青紫浅色主界面，展示置顶账号、分类和标签" width="100%" /></a><br />
+  <sub>极光青紫浅色模式与 Windows 实时磨砂。点击任意截图可查看原图。</sub>
+</p>
 
-![Keyisle 主界面，展示账号列表、分类、标签和搜索入口](docs/preview.png)
+Keyisle（密屿）将账号保存在本地加密密码库。浏览器或桌面应用的登录框获得焦点后，按 `Ctrl+Alt+P` 即可用名称或拼音查找账号，再用键盘填入。
 
-本文截图均使用合成测试账号。当前应用界面和技术文档为简体中文。
+---
 
-## 安装
+## 界面一览
 
-**[打开最新版下载页](https://github.com/dfx1822375/Keyisle/releases/latest)**，在附件中选择：
+<p align="center">
+  <a href="./docs/screenshots/quick-fill.png"><img src="./docs/screenshots/quick-fill.png" alt="浅色快填悬浮框和示例登录页，列表高亮拼音搜索命中的邮箱账号" width="100%" /></a><br />
+  <sub><strong>快速填充</strong> · 输入 youxiang 查找邮箱账号。可用键盘单独填入密码或用户名，也可连填两项。</sub>
+</p>
 
-| 下载内容 | 适用方式 |
-| --- | --- |
-| [Windows x64 安装包](https://github.com/dfx1822375/Keyisle/releases/latest) — `Keyisle-<版本>-Setup-x64.exe` | 推荐。提供安装向导、开始菜单入口、可选桌面快捷方式和卸载入口。 |
-| [便携 ZIP](https://github.com/dfx1822375/Keyisle/releases/latest) — `Keyisle-<版本>-Windows-x64-portable.zip` | 解压后运行 `Keyisle.exe`。 |
-| [SHA256SUMS](https://github.com/dfx1822375/Keyisle/releases/latest) | 使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 比对下载文件。 |
+<table align="center">
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/settings.png"><img src="./docs/screenshots/settings.png" alt="浅色外观设置与 8 套配色色块" width="100%" /></a><br />
+      <sub><strong>外观设置</strong> · 8 套配色、深浅模式与自定义壁纸</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/verification.png"><img src="./docs/screenshots/verification.png" alt="浅色敏感项验证窗口，显示 Windows 密码、PIN 或 Hello 与密码库主密码三种验证方式" width="100%" /></a><br />
+      <sub><strong>敏感项验证</strong> · 三种验证方式按次授权</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/account-editor.png"><img src="./docs/screenshots/account-editor.png" alt="账号编辑页，展示密码生成选项与分类、标签控件" width="100%" /></a><br />
+      <sub><strong>账号编辑</strong> · 生成随机密码，选用已有分类和标签</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="./docs/screenshots/backup-manager.png"><img src="./docs/screenshots/backup-manager.png" alt="加密备份列表，已选中多份备份" width="100%" /></a><br />
+      <sub><strong>加密备份</strong> · 恢复为独立副本，或批量清理备份</sub>
+    </td>
+  </tr>
+</table>
 
-以上链接始终跳转到最新公开版本。Windows x64 用户无需安装 Rust、数据库或额外运行时。
+<details>
+  <summary>查看账号详情页</summary>
+  <p align="center">
+    <a href="./docs/screenshots/account-details.png"><img src="./docs/screenshots/account-details.png" alt="只读账号详情页，默认遮盖密码" width="86%" /></a>
+  </p>
+</details>
 
-安装器仅面向当前用户，无需管理员权限。默认程序目录为 `%LOCALAPPDATA%\Programs\Keyisle`，密码库与偏好目录为 `%LOCALAPPDATA%\PasswordHelper`。便携版也使用同一数据目录。
+<sub>截图来自当前开发版，使用隔离的示例密码库、虚构账号和演示登录页。</sub>
 
-支持免手动退出覆盖升级：无论在应用“关于 Keyisle”中点击一键更新，还是直接双击运行新版安装包，都会自动通知正在运行的旧实例锁库并平滑退出（若存在未保存草稿会先提示处理），保留全部账号、备份与偏好；卸载同样保留数据。详情见[安装与卸载说明](docs/installation.md)。
+---
 
-当前安装包尚未签名，Windows 可能显示“未知发布者”或下载信誉提示。
+## 主要功能
 
-## 快速上手
+- **Windows 实时磨砂**。在支持 DX12 的系统上，桌面色彩透过无边框窗口。显卡不兼容时自动切换到软件渲染。
+- **键盘搜索**。支持中文、全拼、简拼和常见拼写错误。搜索框为空时，优先显示置顶账号，再参考目标窗口标题和最近填充记录。
+- **键盘填充**。通过模拟按键填入凭据，提交登录表单由用户操作。详情页临时复制的内容在 15 秒后或锁库时清除。
+- **CSV 迁移与加密备份**。支持 Chrome、Edge、Bitwarden 和 KeePass。导入时识别重复账号，并在写入前创建加密备份。
+- **敏感项保护**。可选择使用 Windows 密码、PIN / Hello 或密码库主密码按次验证。防截屏保护可在设置中开启。
 
-1. 设置至少 10 个字符的主密码，创建本地密码库。忘记主密码后无法找回。
-2. 新增账号，填写名称、用户名和密码。可通过分类、标签、网址和备注补充信息。
-3. 点击浏览器或桌面软件的目标输入框，按 `Ctrl+Alt+P` 呼出悬浮框。
-4. 搜索账号，通过 `↑` / `↓` 选择，再按对应快捷键填入。程序不会自动按 Enter 提交登录。
+---
 
-## 搜索与快捷填充
+## 安全模型与核心能力
 
-支持按名称、用户名、分类、标签和网址搜索。可以输入中文、全拼、拼音首字母或多个关键词，也支持错拼与子序列模糊匹配。命中内容会高亮；密码和备注不参与搜索。
+| 安全维度 | 实现方式与边界说明 |
+| :--- | :--- |
+| **本地密码库加密** | SQLCipher 本地加密，主密码至少 10 个字符，无云端上传，忘记主密码无法找回 |
+| **凭据填充通道** | Unicode 模拟按键直接注入，不经过系统剪贴板；高权限窗口或安全桌面可能拒绝模拟输入 |
+| **详情页临时复制** | 避开 Windows 剪贴板历史，15 秒后或锁库瞬间自动清除 |
+| **敏感项二次授权** | 按单次操作授权；Windows 账户密码由系统凭据窗口收集，不写入密码库 |
+| **防截屏与会话锁库** | 可选 `WDA_EXCLUDEFROMCAPTURE`；Windows 锁屏、休眠、会话断开及空闲超时自动锁库 |
+| **备份与一键还原** | 编辑已有账号及 CSV 导入前自动加密备份；一键还原清理软件托管文件，保留外部导出（普通删除非物理擦除） |
+| **更新完整性校验** | 内置公钥校验 ECDSA P-256 签名 `update.json`、版本单调递增与安装包 SHA-256 哈希 |
 
-搜索为空时，主界面与悬浮框均优先显示置顶账号；悬浮框还会根据当前窗口标题匹配名称或网址域名，最后参考最近成功填充。可在账号右键菜单中置顶最多 5 个账号。输入关键词后，搜索相关度优先。
+> 诚实声明：本项目尚未经过第三方独立安全审计；自动化测试无法替代专业审计，也无法防御已被入侵的操作系统环境。更多测试与存储说明见 [验证记录](docs/validation.md)、[存储与备份说明](docs/storage.md) 与 [安装与卸载说明](docs/installation.md)。
 
-![悬浮框通过 youxiang 匹配中文邮箱账号，并突出显示命中内容](docs/screenshots/quick-fill.png)
-
-悬浮框顶部显示目标应用、窗口或页面标题，以及位置来源。选中账号后仍需明确触发填充。即使焦点已切换到其他普通应用，`Esc` 也能收起悬浮框；`Ctrl+Shift+M` 可进入主界面。
-
-应用使用记录仅用于排序。Chrome 中的不同网站目前共用浏览器应用记录，不能据此验证网站身份。
-
-## 账号管理与敏感项
-
-每个账号可保存分类、标签、网址和备注。编辑时可选择已有分类或追加已有标签。生成随机密码时，可选 12 位、16 位或 20 位，并决定是否包含符号。
-
-通过右键菜单、双击或 `F2` 编辑账号。按 `Alt+Enter` 打开只读详情，密码默认隐藏。受保护的临时复制将内容排除在 Windows 剪贴板历史记录之外，并在 15 秒后或锁库时清除。编辑敏感项需要单独验证。
-
-将账号标记为敏感项后，查看、编辑、删除和填充都需要单独验证。默认使用 Windows 账户密码，按 `Tab` 可切换 PIN / Windows Hello 或密码库主密码。每次授权仅用于当前操作。Windows 账户密码由系统凭据窗口收集，不写入密码库。
-
-![账号编辑页，展示密码长度、符号选项和已有分类、标签选择器](docs/screenshots/account-editor.png)
-
-![账号详情页，凭据与归类信息分组展示，密码默认隐藏](docs/screenshots/account-details.png)
-
-![敏感项验证页面，提供 Windows 密码、PIN 或 Hello、密码库主密码三种方式](docs/screenshots/verification.png)
-
-## 批量导入账号
-
-在主界面打开「更多 → 导入 CSV」（空密码库也可直接点击「从 CSV 导入」），选择 Chrome、Edge、Bitwarden 或 KeePass 导出的 UTF-8 CSV。核对预览条数后，点「备份并导入」。同一站点下已有同名同用户名的账号会跳过，新账号写入前会创建一次加密备份。Bitwarden 导入登录条目。原 CSV 含明文密码，请妥善保管。
-
-## 外观、锁定与备份
-
-支持跟随系统、浅色和深色外观，以及青绿、经典蓝、柔和紫和石墨灰配色，并可按需开启窗口防截屏与录屏保护、配置启动后后台自动检查版本更新。快捷键可通过实际按键录入。外观、防截屏保护、快捷键、锁定规则、启动偏好和自动检查更新通过一个按钮统一保存。主窗口可拖动、缩放，并跨重启记住布局。
-
-默认电脑空闲 5 分钟后锁库，锁定时间和计时依据均可配置。Windows 锁屏、休眠和会话断开会锁库，并取消尚未完成的授权及填充。手动启动显示主界面，开机启动可按偏好留在托盘。
-
-在「设置 → 外观」可选择本地 PNG 或 JPEG 图片。调高「界面透明度」，可透过控件和列表看到更多背景。保存后应用到账号管理和快速填充。Keyisle 会保留本地副本，锁库与验证页使用纯色背景。
-
-![设置页面，展示外观、配色、快捷键录入和自动锁定选项](docs/screenshots/settings.png)
-
-![备份管理页面，显示批量选择和删除操作](docs/screenshots/backup-manager.png)
-
-编辑已有账号前会创建加密备份。单个或批量删除账号时均不创建新备份。通过主界面的“批量选择”勾选账号并确认删除。任一账号标记为敏感项时，需验证一次才能删除这批账号。
-
-在“设置”中可选择默认备份目录。加密备份和手动恢复每次从这里打开，也可以临时切换到其他位置。“备份管理”会显示该目录里的数据库文件和软件管理的备份，可勾选多份并用当前库主密码确认删除。恢复会创建独立工作副本。改密会同步更新软件管理的备份，手动导出副本保留原密码。
-
-“一键还原”需要当前库主密码和明确确认。它会删除软件管理的密码库、备份、偏好及启动登记，保留外部导出和未知文件。普通删除不等于安全擦除。详情见[存储与备份说明](docs/storage.md)。
+---
 
 ## 键盘快捷键
 
-| 操作 | 快捷键 |
-| --- | --- |
-| 呼出悬浮框 | `Ctrl+Alt+P`，可在设置中修改 |
-| 选择账号 | `↑` / `↓` |
-| 仅填密码 | `Enter` |
-| 仅填用户名 | `Ctrl+Enter` |
-| 用户名 → Tab → 密码 | `Shift+Enter`，从用户名框开始 |
-| 从悬浮框进入主界面 | `Ctrl+Shift+M` |
-| 收起悬浮框 | `Esc`，焦点在其他普通应用时同样有效 |
-| 在主界面查看详情 | `Alt+Enter` |
-| 编辑账号 | 双击或 `F2` |
-| 打开账号菜单 | 右键或 `Shift+F10` |
-| 切换验证方式 | `Tab` / `Shift+Tab` |
+| 操作 | 快捷键 | 说明 |
+| :--- | :---: | :--- |
+| **呼出快填悬浮框** | `Ctrl+Alt+P` | 可在设置中按键实时录制修改 |
+| **上下选择账号** | `↑` / `↓` | 主列表与快填悬浮框通用 |
+| **仅填入密码** | `Enter` | 不自动提交登录表单 |
+| **仅填入用户名** | `Ctrl+Enter` | 适合分步登录页 |
+| **用户名 → Tab → 密码** | `Shift+Enter` | 从用户名输入框开始连填 |
+| **进入主界面** | `Ctrl+Shift+M` | 从快填悬浮框快速切换 |
+| **收起悬浮框** | `Esc` | 焦点在其他普通应用时同样有效 |
+| **查看只读详情** | `Alt+Enter` | 密码默认遮罩 |
+| **编辑当前账号** | 双击 / `F2` | 敏感项需先完成验证 |
+| **打开账号菜单** | 右键 / `Shift+F10` | 支持置顶（最多 5 项）、编辑与删除 |
+| **切换验证方式** | `Tab` / `Shift+Tab` | 在 Windows 密码、PIN / Hello、主密码间切换 |
 
-## 安全与更新
+---
 
-- 密码库使用 SQLCipher 在本地加密。填充采用 Unicode 模拟按键，不经过剪贴板。
-- 高权限软件、安全输入框和远程会话可能拒绝模拟输入。浏览器字段可能共用窗口句柄，软件无法证明网站或字段始终未变。切换目标页面或输入框后，请重新呼出悬浮框。
-- 全局 Esc 作用于普通交互桌面，Windows 安全桌面由系统隔离。软件不记录其他按键。
-- 本软件尚未经过独立安全审计。自动化测试不能替代审计，也无法保护已被控制的操作系统。
-- 已内置在线版本检测与一键覆盖升级（同时支持安装版与便携版）：通过内置公钥验证独立 ECDSA P-256 签名的 `update.json` 清单、防版本回退及安装包 SHA-256 后，自动锁库并原位覆盖升级，也可从[最新版下载页](https://github.com/dfx1822375/Keyisle/releases/latest)手动下载覆盖安装。
+## 安装与快速开始
 
-[验证记录](docs/validation.md) 区分自动通过项和人工未测项，包括真实 aTrust、可用 PIN 的成功验证、多显示器和 DPI 切换。另见[验收清单](docs/acceptance.md)和[发布流程](docs/release.md)。
+### 下载安装
 
-## 从源码构建
+打开 **[GitHub Releases 最新版下载页](https://github.com/dfx1822375/Keyisle/releases/latest)**，选择适合的发行包（无需管理员权限，无需安装 Rust 或额外运行时）：
 
-WSL2 开发环境需要 Rust、LLVM（含 `llvm-rc`）、cargo-xwin 和 Python 3；构建安装器还需要 NSIS。缓存默认位于 `E:\CodexBuild\windows-password-manager`，可通过 `PASSWORD_MANAGER_BUILD_ROOT` 调整。
+| 发行附件 | 推荐场景 |
+| :--- | :--- |
+| **`Keyisle-<版本>-Setup-x64.exe`** | 推荐。面向当前用户安装，含向导、开始菜单、可选桌面快捷方式与卸载入口 |
+| **`Keyisle-<版本>-Windows-x64-portable.zip`** | 便携免安装，解压后直接运行 `Keyisle.exe` |
+| **`SHA256SUMS`** | 配合 PowerShell `Get-FileHash -Algorithm SHA256` 校验完整性 |
+
+默认程序目录为 `%LOCALAPPDATA%\Programs\Keyisle`，密码库与配置目录为 `%LOCALAPPDATA%\PasswordHelper`（安装版与便携版共用同一数据目录，升级或卸载均保留数据；安装包当前未签名，Windows 可能提示未知发布者）。
+
+### 四步上手
+
+1. 启动后设置至少 10 个字符的主密码，创建本地加密密码库。
+2. 点击顶部操作坞右侧 **新增账号**（或通过 **更多 → 导入 CSV** 从 Chrome / Edge / Bitwarden / KeePass 批量迁移）。
+3. 点击浏览器或桌面软件的登录输入框，按 `Ctrl+Alt+P` 呼出快填悬浮框。
+4. 输入中文、拼音或首字母筛选账号，按 `Enter` / `Ctrl+Enter` / `Shift+Enter` 一键填入。
+
+### 从源码构建（WSL2 → Windows x64）
+
+环境要求：Rust（1.92+）、LLVM（含 `llvm-rc`）、`cargo-xwin`、Python 3（打包安装器另需 NSIS）。构建缓存默认位于 `E:\CodexBuild\windows-password-manager`，可通过 `PASSWORD_MANAGER_BUILD_ROOT` 覆盖。
 
 ```bash
+# 运行 44 项核心 Rust 单元测试
 bash scripts/test-core.sh
+
+# 交叉编译 Windows x64 Release 可执行文件
 bash scripts/build-windows.sh
+
+# 生成第三方开源依赖声明并构建 Windows 安装包
 python3 scripts/generate-notices.py
 python3 scripts/build-installer.py
 ```
 
-图标源文件为 `assets/keyisle.svg`；`scripts/generate-icon.ps1` 生成 Windows 多尺寸图标和安装向导侧栏。发布打包只收录白名单文件，保留最近 3 个本地发布版本及相应诊断。
+---
 
-## 许可证
+## 外观与系统设置
 
-Keyisle 采用 [MIT](LICENSE) 许可证。第三方依赖通知见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。界面由 [Slint](https://slint.dev/) 驱动，应用“关于”页包含相应署名。
+所有设置支持原子化统一保存，失败自动回滚：
+
+| 设置项 | 可选配置 |
+| :--- | :--- |
+| **外观模式** | `跟随系统` · `浅色` · `深色` |
+| **外观配色（8 套）** | **双色调色**：`极光青紫（默认）` · `暮光绯橙` · `森屿翠金` · `流金琥珀`<br />**经典配色**：`青绿` · `经典蓝` · `柔和紫` · `石墨灰` |
+| **窗口背景** | 自定义本地 PNG / JPEG 背景图 + 实时界面透明度调节（悬浮框自动毛玻璃化） |
+| **自动锁定** | `1` / `5（默认）` / `15` / `30` / `60 分钟` · 依据：`电脑无键鼠操作` 或 `密码库无操作` |
+| **隐私防护** | 窗口防截屏与录屏保护（`WDA_EXCLUDEFROMCAPTURE`） |
+| **备份与启动** | 自定义默认备份目录 · 开机自启（可静默驻留托盘）· 后台自动检查更新 |
+
+---
+
+## 技术栈
+
+- **核心语言与加密**：[Rust 2024](https://www.rust-lang.org/)、[SQLCipher](https://www.zetetic.net/sqlcipher/)（`rusqlite`）、[`zeroize`](https://docs.rs/zeroize/)、[`pinyin`](https://docs.rs/pinyin/)
+- **界面与渲染引擎**：[Slint 1.18](https://slint.dev/)、`femtovg-wgpu`（DX12 DirectComposition 透明交换链）+ `renderer-software` 自动回退
+- **Windows 原生集成**：[`windows-rs`](https://github.com/microsoft/windows-rs) & [`windows-sys`](https://crates.io/crates/windows-sys)（DWM / Acrylic、Windows Hello / WinRT、UIA / AccessKit、系统托盘与全局热键）
+- **图标与视觉资产**：液态海晶钥匙矢量源 `assets/keyisle*.svg`，由 `scripts/generate-icon.ps1` 生成多分辨率 `.ico` 与安装侧栏图
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源 · 第三方依赖声明见 [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt) · 图形界面由 [Slint](https://slint.dev/) 驱动。
