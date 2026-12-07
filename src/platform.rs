@@ -18,7 +18,10 @@ use windows_sys::Win32::{
             DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
             DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
         },
-        Gdi::{ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
+        Gdi::{
+            ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+            MONITORINFO, MonitorFromRect, MonitorFromWindow,
+        },
     },
     System::{
         DataExchange::{
@@ -1530,12 +1533,13 @@ pub fn apply_live_backdrop(window: usize, dark: bool, compact: bool) -> bool {
                 GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr().cast())
             {
                 let set_wca: SetWindowCompositionAttributeFn = std::mem::transmute(proc);
-                // 0xAABBGGRR: subtle luminance tint so live desktop Gaussian Acrylic shines through.
+                // 0xAABBGGRR: balanced luminous frosted tint so live desktop Acrylic stays
+                // vivid on Main while keeping Quick-Fill text high-contrast over dark apps.
                 let tint: u32 = match (dark, compact) {
-                    (true, true) => 0x34_24_18_10,
-                    (true, false) => 0x52_24_18_10,
-                    (false, true) => 0x16_fe_f9_f4,
-                    (false, false) => 0x2c_fe_f9_f4,
+                    (true, true) => 0x52_22_17_0f,
+                    (true, false) => 0x4c_22_17_0f,
+                    (false, true) => 0x68_fe_fa_f6,
+                    (false, false) => 0x54_fe_fa_f6,
                 };
                 let mut policy = AccentPolicy {
                     accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
@@ -1614,6 +1618,47 @@ pub fn round_window(window: usize, radius: f32, scale: f64, compact: bool) -> bo
     }
 }
 
+#[derive(Clone, Copy)]
+struct ResizeDrag {
+    hwnd: usize,
+    hit: u32,
+    start_cursor: (i32, i32),
+    start_rect: (i32, i32, i32, i32),
+    min_w: i32,
+    min_h: i32,
+}
+
+thread_local! {
+    static RESIZE_DRAG: Cell<Option<ResizeDrag>> = const { Cell::new(None) };
+}
+
+fn is_resize_hit(hit: u32) -> bool {
+    matches!(
+        hit,
+        HTLEFT
+            | HTRIGHT
+            | HTTOP
+            | HTBOTTOM
+            | HTTOPLEFT
+            | HTTOPRIGHT
+            | HTBOTTOMLEFT
+            | HTBOTTOMRIGHT
+    )
+}
+
+fn frameless_window_style(style: isize, resizable: bool) -> isize {
+    // Windows 11 DWM fills winit's DirectComposition window with an opaque white
+    // backing plate whenever WS_THICKFRAME is present (including after hide-to-tray
+    // and reopen), killing live Acrylic. Always strip WS_THICKFRAME and handle edge
+    // resizing directly in frameless_proc so live Acrylic persists across all transitions.
+    let stripped = (WS_CAPTION | WS_BORDER | WS_THICKFRAME) as isize;
+    if resizable {
+        style & !(stripped | WS_POPUP as isize)
+    } else {
+        (style & !stripped) | WS_POPUP as isize
+    }
+}
+
 unsafe extern "system" fn frameless_proc(
     window: HWND,
     message: u32,
@@ -1625,7 +1670,7 @@ unsafe extern "system" fn frameless_proc(
     unsafe {
         if message == WM_STYLECHANGING && wparam == GWL_STYLE as usize {
             let style = &mut *(lparam as *mut STYLESTRUCT);
-            style.styleNew = (style.styleNew & !(WS_CAPTION | WS_BORDER)) | WS_POPUP;
+            style.styleNew = frameless_window_style(style.styleNew as isize, frame != 0) as u32;
         }
         if frame != 0 && message == WM_NCLBUTTONDBLCLK && wparam == HTCAPTION as usize {
             PostMessageW(
@@ -1642,7 +1687,21 @@ unsafe extern "system" fn frameless_proc(
         }
         // Suppress native nonclient drawing and input around our own controls.
         if IsIconic(window) == 0 {
-            if message == WM_NCPAINT || (message == WM_NCCALCSIZE && wparam == 0) {
+            if message == WM_NCPAINT {
+                return 0;
+            }
+            if message == WM_NCCALCSIZE {
+                if wparam != 0 && IsZoomed(window) != 0 {
+                    let params = &mut *(lparam as *mut NCCALCSIZE_PARAMS);
+                    let monitor = MonitorFromRect(&params.rgrc[0], MONITOR_DEFAULTTONULL);
+                    if !monitor.is_null() {
+                        let mut info: MONITORINFO = zeroed();
+                        info.cbSize = size_of::<MONITORINFO>() as u32;
+                        if GetMonitorInfoW(monitor, &mut info) != 0 {
+                            params.rgrc[0] = info.rcWork;
+                        }
+                    }
+                }
                 return 0;
             }
             if message == WM_NCHITTEST {
@@ -1716,6 +1775,102 @@ unsafe extern "system" fn frameless_proc(
                     }
                 }
             }
+            if frame != 0 && message == WM_SETCURSOR && IsZoomed(window) == 0 {
+                let hit = (lparam & 0xFFFF) as u32;
+                let cursor_id = match hit {
+                    HTLEFT | HTRIGHT => IDC_SIZEWE,
+                    HTTOP | HTBOTTOM => IDC_SIZENS,
+                    HTTOPLEFT | HTBOTTOMRIGHT => IDC_SIZENWSE,
+                    HTTOPRIGHT | HTBOTTOMLEFT => IDC_SIZENESW,
+                    _ => null_mut(),
+                };
+                if !cursor_id.is_null() {
+                    SetCursor(LoadCursorW(null_mut(), cursor_id));
+                    return 1;
+                }
+            }
+            if frame != 0 && message == WM_NCLBUTTONDOWN && IsZoomed(window) == 0 {
+                let hit = wparam as u32;
+                if is_resize_hit(hit) {
+                    let mut pt: POINT = zeroed();
+                    let mut rect: RECT = zeroed();
+                    if GetCursorPos(&mut pt) != 0 && GetWindowRect(window, &mut rect) != 0 {
+                        let scale = frame as f64 / 1000.0;
+                        RESIZE_DRAG.with(|drag| {
+                            drag.set(Some(ResizeDrag {
+                                hwnd: window as usize,
+                                hit,
+                                start_cursor: (pt.x, pt.y),
+                                start_rect: (rect.left, rect.top, rect.right, rect.bottom),
+                                min_w: (640.0 * scale).ceil() as i32,
+                                min_h: (560.0 * scale).ceil() as i32,
+                            }));
+                        });
+                        SetCapture(window);
+                        return 0;
+                    }
+                }
+            }
+            if message == WM_MOUSEMOVE {
+                if let Some(drag) = RESIZE_DRAG.with(Cell::get) {
+                    if drag.hwnd == window as usize {
+                        if (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) == 0 {
+                            RESIZE_DRAG.with(|d| d.set(None));
+                            let _ = ReleaseCapture();
+                        } else {
+                            let mut pt: POINT = zeroed();
+                            if GetCursorPos(&mut pt) != 0 {
+                                let dx = pt.x - drag.start_cursor.0;
+                                let dy = pt.y - drag.start_cursor.1;
+                                let (mut left, mut top, mut right, mut bottom) = drag.start_rect;
+                                if matches!(drag.hit, HTLEFT | HTTOPLEFT | HTBOTTOMLEFT) {
+                                    left = (left + dx).min(right - drag.min_w);
+                                }
+                                if matches!(drag.hit, HTRIGHT | HTTOPRIGHT | HTBOTTOMRIGHT) {
+                                    right = (right + dx).max(left + drag.min_w);
+                                }
+                                if matches!(drag.hit, HTTOP | HTTOPLEFT | HTTOPRIGHT) {
+                                    top = (top + dy).min(bottom - drag.min_h);
+                                }
+                                if matches!(drag.hit, HTBOTTOM | HTBOTTOMLEFT | HTBOTTOMRIGHT) {
+                                    bottom = (bottom + dy).max(top + drag.min_h);
+                                }
+                                let _ = SetWindowPos(
+                                    window,
+                                    null_mut(),
+                                    left,
+                                    top,
+                                    right - left,
+                                    bottom - top,
+                                    SWP_NOZORDER | SWP_NOACTIVATE,
+                                );
+                            }
+                            return 0;
+                        }
+                    }
+                }
+            }
+            if message == WM_LBUTTONUP {
+                let active = RESIZE_DRAG.with(|d| {
+                    if d.get().is_some_and(|drag| drag.hwnd == window as usize) {
+                        d.set(None);
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if active {
+                    let _ = ReleaseCapture();
+                    return 0;
+                }
+            }
+            if message == WM_CAPTURECHANGED {
+                RESIZE_DRAG.with(|d| {
+                    if d.get().is_some_and(|drag| drag.hwnd == window as usize) {
+                        d.set(None);
+                    }
+                });
+            }
             if message == 0x02A2 /* WM_NCMOUSELEAVE */ || message == WM_MOUSEMOVE {
                 if MAX_HOVER_HWND.swap(0, Ordering::SeqCst) == window as usize {
                     if let Some(cb) = MAX_HOVER_CALLBACK.lock().unwrap().as_ref() {
@@ -1746,6 +1901,11 @@ unsafe extern "system" fn frameless_proc(
             }
         }
         if message == WM_NCDESTROY {
+            RESIZE_DRAG.with(|d| {
+                if d.get().is_some_and(|drag| drag.hwnd == window as usize) {
+                    d.set(None);
+                }
+            });
             RemoveWindowSubclass(window, Some(frameless_proc), id);
         }
         DefSubclassProc(window, message, wparam, lparam)
@@ -1756,7 +1916,7 @@ pub fn configure_frameless_window(
     window: usize,
     resizable: bool,
     scale: f64,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     unsafe {
         let window = window as HWND;
         if SetWindowSubclass(
@@ -1772,11 +1932,12 @@ pub fn configure_frameless_window(
         {
             return Err(failure("无法设置自绘窗口"));
         }
+        let mut style_changed = false;
         if IsIconic(window) == 0 {
             let style = GetWindowLongPtrW(window, GWL_STYLE);
-            let caption = (WS_CAPTION | WS_BORDER) as isize;
-            let frameless = (style & !caption) | WS_POPUP as isize;
+            let frameless = frameless_window_style(style, resizable);
             if style != frameless {
+                style_changed = true;
                 SetWindowLongPtrW(window, GWL_STYLE, frameless);
                 SetWindowPos(
                     window,
@@ -1789,7 +1950,7 @@ pub fn configure_frameless_window(
                 );
             }
         }
-        Ok(())
+        Ok(style_changed)
     }
 }
 

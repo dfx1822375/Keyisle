@@ -2875,11 +2875,22 @@ fn show_panel(
     if let Some(notice) = state.session.borrow_mut().notice.take() {
         ui.set_status(notice.into());
     }
-    if !ui.window().is_visible() {
+    let was_hidden = !ui.window().is_visible();
+    if was_hidden {
         show_window(ui, popup_watch)?;
     }
     if let Ok(hwnd) = window_id(ui) {
         platform::set_screen_protection(hwnd, screen_protection);
+        if was_hidden {
+            ui.invoke_update_frame();
+            if ui.get_live_backdrop() {
+                ui.set_live_backdrop(platform::apply_live_backdrop(
+                    hwnd,
+                    ui.get_effective_dark(),
+                    ui.get_compact(),
+                ));
+            }
+        }
     }
     if !ui.get_compact() {
         ui.invoke_restore_layout();
@@ -3270,16 +3281,33 @@ pub fn run() -> Result<(), String> {
                 ui.window().set_maximized(!ui.window().is_maximized());
             }
         });
+        let backdrop_state = Rc::new(Cell::new(None::<(usize, bool)>));
         let weak = ui.as_weak();
+        let frame_backdrop = backdrop_state.clone();
         ui.on_update_frame(move || {
             if let Some(ui) = weak.upgrade() {
                 if let Ok(id) = window_id(&ui) {
-                    if let Err(message) = platform::configure_frameless_window(
+                    match platform::configure_frameless_window(
                         id,
                         !ui.get_fixed_page() && !ui.get_discard_open() && !ui.get_csv_open(),
                         ui.window().scale_factor() as f64,
                     ) {
-                        ui.set_status(message.into());
+                        Ok(true) => {
+                            frame_backdrop.set(None);
+                            if gpu_transparent {
+                                let dark = ui.get_effective_dark();
+                                frame_backdrop.set(Some((id, dark)));
+                                ui.set_live_backdrop(platform::apply_live_backdrop(
+                                    id,
+                                    dark,
+                                    ui.get_compact(),
+                                ));
+                            }
+                        }
+                        Ok(false) => {}
+                        Err(message) => {
+                            ui.set_status(message.into());
+                        }
                     }
                 }
             }
@@ -3300,8 +3328,7 @@ pub fn run() -> Result<(), String> {
         ui.set_shortcut_label(shortcut.to_string().into());
         let weak = ui.as_weak();
         let modifiers = Cell::new(slint::winit_030::winit::keyboard::ModifiersState::empty());
-        let rounded_bounds = Cell::new(None);
-        let backdrop_dark = Cell::new(None::<bool>);
+        let rounded_bounds = Cell::new(None::<(usize, u32, u32, bool, u64)>);
         let layout_cache = geometry_cache.clone();
         let layout_timer = geometry_timer.clone();
         let layout_paused = geometry_paused.clone();
@@ -3427,12 +3454,18 @@ pub fn run() -> Result<(), String> {
                         }
                     }
                     if let Ok(id) = window_id(&ui) {
-                        if let Err(message) = platform::configure_frameless_window(
+                        match platform::configure_frameless_window(
                             id,
                             !ui.get_fixed_page() && !ui.get_discard_open() && !ui.get_csv_open(),
                             window.scale_factor() as f64,
                         ) {
-                            ui.set_status(message.into());
+                            Ok(true) => {
+                                backdrop_state.set(None);
+                            }
+                            Ok(false) => {}
+                            Err(message) => {
+                                ui.set_status(message.into());
+                            }
                         }
                         if !ui.get_compact() {
                             if layout_mode.get().is_none() {
@@ -3480,18 +3513,20 @@ pub fn run() -> Result<(), String> {
                             .with_winit_window(|native| native.is_maximized())
                             .unwrap_or(false),
                     );
-                    if let Some(bounds) = window.with_winit_window(|native| {
-                        let size = native.inner_size();
-                        (
-                            size.width,
-                            size.height,
-                            native.is_maximized(),
-                            native.scale_factor().to_bits(),
-                        )
-                    }) {
-                        if bounds.0 > 0 && bounds.1 > 0 && rounded_bounds.get() != Some(bounds) {
-                            rounded_bounds.set(Some(bounds));
-                            if let Ok(id) = window_id(&ui) {
+                    if let Ok(id) = window_id(&ui) {
+                        if let Some(bounds) = window.with_winit_window(|native| {
+                            let size = native.inner_size();
+                            (
+                                id,
+                                size.width,
+                                size.height,
+                                native.is_maximized(),
+                                native.scale_factor().to_bits(),
+                            )
+                        }) {
+                            if bounds.1 > 0 && bounds.2 > 0 && rounded_bounds.get() != Some(bounds)
+                            {
+                                rounded_bounds.set(Some(bounds));
                                 ui.set_system_popup_frame(platform::round_window(
                                     id,
                                     ui.get_window_radius(),
@@ -3500,18 +3535,15 @@ pub fn run() -> Result<(), String> {
                                 ));
                             }
                         }
-                    }
-                    let dark = ui.get_effective_dark();
-                    if gpu_transparent
-                        && backdrop_dark.get() != Some(dark)
-                        && let Ok(id) = window_id(&ui)
-                    {
-                        backdrop_dark.set(Some(dark));
-                        ui.set_live_backdrop(platform::apply_live_backdrop(
-                            id,
-                            dark,
-                            ui.get_compact(),
-                        ));
+                        let dark = ui.get_effective_dark();
+                        if gpu_transparent && backdrop_state.get() != Some((id, dark)) {
+                            backdrop_state.set(Some((id, dark)));
+                            ui.set_live_backdrop(platform::apply_live_backdrop(
+                                id,
+                                dark,
+                                ui.get_compact(),
+                            ));
+                        }
                     }
                     // Apply protection after winit has created and sized the visible native window.
                     if capture_protection.get()

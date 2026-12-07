@@ -20,30 +20,39 @@ export global Theme {
             : @linear-gradient(148deg, #f3f9fe 0%, #e1edf8 46%, #cde0f2 100%));
     out property <brush> quick-fill-backdrop: Theme.glass-backdrop;
     out property <color> live-glaze: dark
-        ? (scheme == 4 ? #10152a2e : scheme == 5 ? #1c11182e : scheme == 6 ? #0c1a162e : scheme == 7 ? #1b140d2e : #0b13202a)
-        : (scheme == 4 ? #f0f7ff2c : scheme == 5 ? #fff4f12c : scheme == 6 ? #f0faf52c : scheme == 7 ? #fdf7ee2c : #f4f9fe2c);
+        ? (scheme == 4 ? #10152a28 : scheme == 5 ? #1c111828 : scheme == 6 ? #0c1a1628 : scheme == 7 ? #1b140d28 : #0b132024)
+        : (scheme == 4 ? #f2f8ff26 : scheme == 5 ? #fff5f226 : scheme == 6 ? #f2fbf626 : scheme == 7 ? #fdf8f026 : #f4f9fe26);
     out property <color> quick-fill-live-glaze: dark
-        ? (scheme == 4 ? #0c122214 : scheme == 5 ? #180e1614 : scheme == 6 ? #0a161214 : scheme == 7 ? #17110a14 : #0b132012)
-        : (scheme == 4 ? #f0f7ff10 : scheme == 5 ? #fff4f110 : scheme == 6 ? #f0faf510 : scheme == 7 ? #fdf7ee10 : #f4f9fe0e);
-    out property <color> quick-fill-glass: dark ? #ffffff08 : #ffffff20;
-    out property <color> quick-fill-glass-line: dark ? #ffffff22 : #ffffff96;
-    out property <color> glass-card: dark ? #ffffff0d : #ffffff42;
+        ? (scheme == 4 ? #0c122230 : scheme == 5 ? #180e1630 : scheme == 6 ? #0a161230 : scheme == 7 ? #17110a30 : #0b13202c)
+        : (scheme == 4 ? #f2f8ff2a : scheme == 5 ? #fff5f22a : scheme == 6 ? #f2fbf62a : scheme == 7 ? #fdf8f02a : #f4f9fe28);
+    out property <color> quick-fill-glass: dark ? #0d16247c : #ffffff84;
+    out property <color> quick-fill-glass-line: dark ? #ffffff2c : #ffffffcc;
+    out property <color> glass-card: dark ? #ffffff0d : #ffffff58;
     out property <color> glass-card-strong: dark ? #162233e2 : #ffffffd2;
     out property <color> glass-menu: dark ? #131d2cf0 : #f6fafeeb;
     out property <color> glass-menu-line: dark ? #ffffff3a : #8da4b878;
     out property <color> glass-card-muted: dark ? #09111c36 : #eef5fb4a;
     out property <color> glass-track: dark ? #08101a5c : #d6e5f264;
-    out property <color> glass-control: dark ? #ffffff14 : #ffffff5a;
-    out property <color> glass-control-hover: dark ? #ffffff26 : #ffffffa2;
-    out property <color> glass-control-line: dark ? #ffffff2e : #ffffffc2;
-    out property <color> glass-input: dark ? #0e18265c : #ffffff64;
-    out property <color> glass-line: dark ? #ffffff26 : #ffffffbc;
-    out property <color> glass-line-subtle: dark ? #ffffff14 : #94a3b834;
-    out property <color> glass-specular: dark ? #ffffff26 : #ffffffe6;
-    out property <color> glass-specular-strong: dark ? #ffffff3c : #fffffff5;
-    out property <color> glass-caustic: dark ? #9ad5ff16 : #ffffff4c;
-    out property <color> danger-glass: dark ? #fb718524 : #fff1f2a4;
-    out property <color> medallion-glass: dark ? #ffffff18 : #ffffff7c;
+    out property <color> glass-control: dark ? #ffffff18 : #ffffff8c;
+    out property <color> glass-control-hover: dark ? #ffffff2a : #ffffffcc;
+    out property <color> glass-control-line: dark ? #ffffff28 : #0f29381f;
+    out property <color> glass-input: dark ? #0e182666 : #ffffff82;
+    out property <color> glass-line: dark ? #ffffff26 : #ffffffc4;
+    out property <color> glass-line-subtle: dark ? #ffffff16 : #0f293814;
+    out property <color> glass-specular: dark ? #ffffff22 : #ffffffc8;
+    out property <color> glass-specular-strong: dark ? #ffffff32 : #ffffffe6;
+    out property <color> glass-caustic: dark ? #9ad5ff14 : #ffffff44;
+    out property <color> danger-glass: dark ? #fb718528 : #ffe4e8cc;
+    out property <color> medallion-glass: dark ? #ffffff1a : #ffffffb4;
+    out property <brush> medallion-bg: dark
+        ? @linear-gradient(145deg, Theme.brand.with-alpha(0.24) 0%, Theme.brand.with-alpha(0.12) 100%)
+        : @linear-gradient(145deg, #ffffffea 0%, Theme.selection.with-alpha(0.92) 100%);
+    out property <brush> medallion-danger-bg: dark
+        ? @linear-gradient(145deg, #fb718538 0%, #fb71851c 100%)
+        : @linear-gradient(145deg, #fff5f6f0 0%, #fde4e8e6 100%);
+    out property <brush> primary-bg: @linear-gradient(180deg, Theme.brand.brighter(Theme.dark ? 0.08 : 0.14) 0%, Theme.brand 100%);
+    out property <brush> primary-hover-bg: @linear-gradient(180deg, Theme.brand-hover.brighter(Theme.dark ? 0.06 : 0.10) 0%, Theme.brand-hover 100%);
+    out property <brush> primary-danger-bg: @linear-gradient(180deg, Theme.danger.brighter(Theme.dark ? 0.06 : 0.14) 0%, Theme.danger 100%);
     out property <color> aura-primary: scheme == 4 ? #06b6d4
         : scheme == 5 ? #f43f5e
         : scheme == 6 ? #10b981
@@ -109,7 +118,7 @@ export global Theme {
     out property <color> success: dark ? #8dd9b2 : #216648;
     out property <color> success-soft: dark ? #1d352b : #eaf6f0;
     out property <color> success-line: dark ? #2f5b47 : #b7dfcb;
-    out property <color> warning: dark ? #f4c58f : #7e5423;
+    out property <color> warning: dark ? #fbbf24 : #9a4a0c;
     out property <color> warning-soft: dark ? #3f3525 : #fff6e8;
     out property <color> warning-line: dark ? #655235 : #edd5ad;
 }
@@ -159,8 +168,8 @@ export component GlassBackdrop inherits Rectangle {
         accessible-role: none;
     }
     if !root.show-wallpaper: Rectangle {
-        x: 14px; y: 1px; width: max(0px, parent.width - 28px); height: 1px;
-        background: Theme.glass-specular-strong;
+        x: 16px; y: 1px; width: max(0px, parent.width - 32px); height: 1px;
+        background: @linear-gradient(90deg, transparent 0%, Theme.glass-specular-strong 16%, Theme.glass-specular-strong 84%, transparent 100%);
         accessible-role: none;
     }
     @children
@@ -173,11 +182,11 @@ export component Surface inherits Rectangle {
     border-width: 1px;
     border-color: Theme.glass-control-line;
     if root.specular && root.border-radius > 0px: Rectangle {
-        x: max(root.border-radius * 0.75, 10px);
+        x: root.border-radius + 2px;
         y: 1px;
         width: max(0px, parent.width - 2 * self.x);
         height: 1px;
-        background: Theme.glass-specular-strong;
+        background: @linear-gradient(90deg, transparent 0%, Theme.glass-specular 18%, Theme.glass-specular 82%, transparent 100%);
         accessible-role: none;
     }
     @children
@@ -190,19 +199,11 @@ export component SectionCard inherits Rectangle {
     border-width: 1px;
     border-color: Theme.glass-line;
     if root.specular && root.border-width > 0px: Rectangle {
-        x: max(root.border-radius * 0.75, 10px);
+        x: root.border-radius + 2px;
         y: 1px;
         width: max(0px, parent.width - 2 * self.x);
         height: 1px;
-        background: Theme.glass-specular-strong;
-        accessible-role: none;
-    }
-    if root.specular && root.border-width > 0px && root.height >= 28px: Rectangle {
-        x: max(root.border-radius * 0.75, 10px);
-        y: parent.height - 2px;
-        width: max(0px, parent.width - 2 * self.x);
-        height: 1px;
-        background: Theme.glass-caustic;
+        background: @linear-gradient(90deg, transparent 0%, Theme.glass-specular 18%, Theme.glass-specular 82%, transparent 100%);
         accessible-role: none;
     }
     @children
@@ -249,19 +250,12 @@ export component PageHeading inherits HorizontalLayout {
         width: 38px;
         height: 38px;
         y: (parent.height - self.height) / 2;
-        border-radius: 11px;
-        background: root.danger ? Theme.danger-glass : Theme.medallion-glass;
-        border-width: 1px;
-        border-color: root.danger ? Theme.danger-line : Theme.brand.with-alpha(Theme.dark ? 0.36 : 0.24);
+        border-radius: 10px;
+        background: root.danger ? Theme.medallion-danger-bg : Theme.medallion-bg;
         accessible-role: none;
-        Rectangle {
-            x: 8px; y: 1px; width: parent.width - 16px; height: 1px;
-            background: Theme.glass-specular-strong;
-            accessible-role: none;
-        }
         Image {
-            width: 17px;
-            height: 17px;
+            width: 18px;
+            height: 18px;
             source: root.icon;
             colorize: root.danger ? Theme.icon-danger : Theme.icon-brand;
         }
@@ -313,11 +307,11 @@ export component KeyHint inherits Rectangle {
             y: (parent.height - self.height) / 2;
             border-radius: root.pill ? 9px : 5px;
             border-width: 1px;
-            border-color: Theme.dark ? #ffffff28 : #94a3b845;
-            background: Theme.dark ? #ffffff18 : #ffffff7c;
+            border-color: Theme.dark ? #ffffff32 : #94a3b855;
+            background: Theme.dark ? #ffffff26 : #ffffffc8;
             shortcut := Text {
                 x: 0px; y: 0px; width: parent.width; height: parent.height;
-                text: root.keys; font-family: "Consolas"; font-size: 10.5px; font-weight: 600; color: Theme.text;
+                text: root.keys; font-family: "Consolas"; font-size: 10.5px; font-weight: 600; color: Theme.ink;
                 horizontal-alignment: center; vertical-alignment: center;
             }
         }
@@ -333,8 +327,6 @@ export component SensitiveBadge inherits Rectangle {
     height: 20px;
     border-radius: 10px;
     background: Theme.danger-glass;
-    border-width: 1px;
-    border-color: Theme.danger-line;
     accessible-role: none;
     HorizontalLayout {
         padding-left: 6px;
@@ -364,9 +356,7 @@ export component PinBadge inherits Rectangle {
     height: 20px;
     horizontal-stretch: 0;
     border-radius: 10px;
-    background: Theme.brand.with-alpha(Theme.dark ? 0.18 : 0.11);
-    border-width: 1px;
-    border-color: Theme.brand.with-alpha(Theme.dark ? 0.36 : 0.24);
+    background: Theme.brand.with-alpha(Theme.dark ? 0.22 : 0.14);
     accessible-role: none;
     HorizontalLayout {
         padding-left: 6px;
@@ -397,8 +387,6 @@ export component MatchBadge inherits Rectangle {
     horizontal-stretch: 0;
     border-radius: 10px;
     background: Theme.glass-control;
-    border-width: 1px;
-    border-color: Theme.glass-control-line;
     accessible-role: none;
     Text {
         text: "当前窗口";
@@ -421,11 +409,6 @@ export component StatusBanner inherits Rectangle {
     border-width: 1px;
     background: (root.success ? Theme.success-soft : Theme.warning-soft).with-alpha(Theme.dark ? 0.92 : 0.94);
     border-color: root.success ? Theme.success-line : Theme.warning-line;
-    Rectangle {
-        x: 8px; y: 1px; width: max(0px, parent.width - 16px); height: 1px;
-        background: Theme.glass-specular;
-        accessible-role: none;
-    }
     Rectangle {
         x: 5px;
         y: 6px;
@@ -455,19 +438,14 @@ export component SegmentedTab inherits Rectangle {
     private property <bool> key-held;
     forward-focus: focus-scope;
     border-radius: 8px;
-    border-width: focus-scope.has-focus && root.enabled ? 1.5px : root.selected ? 1px : pointer.has-hover && root.enabled ? 1px : 0px;
-    border-color: focus-scope.has-focus && root.enabled ? Theme.brand : root.selected ? Theme.glass-control-line : Theme.glass-line-subtle;
+    border-width: focus-scope.has-focus && root.enabled ? 1.5px : root.selected ? 1px : 0px;
+    border-color: focus-scope.has-focus && root.enabled ? Theme.brand : Theme.glass-control-line;
     background: root.selected ? Theme.glass-control-hover : pointer.has-hover && root.enabled ? Theme.glass-control : transparent;
     opacity: pointer.pressed && root.enabled ? 0.85 : 1;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
-    if root.selected: Rectangle {
-        x: 7px; y: 1px; width: max(0px, parent.width - 14px); height: 1px;
-        background: Theme.glass-specular-strong;
-        accessible-role: none;
-    }
     Text {
         x: 8px;
         width: parent.width - 16px;
@@ -539,13 +517,16 @@ export component Button inherits Rectangle {
     horizontal-stretch: menu ? 1 : 0;
     vertical-stretch: 0;
     border-radius: menu ? 8px : Theme.control-radius;
-    border-width: focus-scope.has-focus && enabled ? 1.5px : 1px;
+    border-width: focus-scope.has-focus && enabled ? 1.5px
+        : !enabled ? 1px
+        : primary ? 0px
+        : (subtle || menu) && !selected && !pointer.has-hover ? 0px
+        : menu ? 0px
+        : 1px;
     border-color: !enabled ? Theme.glass-line-subtle
         : focus-scope.has-focus ? (danger ? Theme.danger : Theme.brand)
-        : primary ? (danger ? Theme.danger : pointer.has-hover ? Theme.brand-hover : Theme.brand)
         : selected ? (danger ? Theme.danger-line : Theme.selection-line)
-        : pointer.has-hover ? (danger ? Theme.danger-line : menu ? transparent : subtle ? Theme.glass-control-line : Theme.selection-line)
-        : subtle || menu ? transparent
+        : pointer.has-hover ? (danger ? Theme.danger-line : subtle ? Theme.glass-control-line : Theme.selection-line)
         : danger ? Theme.danger-line : Theme.glass-control-line;
     private property <color> rest-fill: root.wallpaper-mode
         ? (danger ? Theme.danger-soft : Theme.surface)
@@ -556,49 +537,19 @@ export component Button inherits Rectangle {
     private property <color> fill: !enabled ? Theme.glass-card-muted
         : primary ? (danger ? Theme.danger : pointer.has-hover ? Theme.brand-hover : Theme.brand)
         : menu ? (selected || pointer.has-hover ? (danger ? Theme.danger-soft : Theme.selection) : transparent)
-        : selected ? (danger ? Theme.danger-soft : Theme.selection)
+        : selected ? (danger ? Theme.danger-soft : Theme.selection.with-alpha(Theme.dark ? 0.88 : 0.94))
         : pointer.has-hover ? root.hover-fill
         : subtle ? transparent : root.rest-fill;
-    background: root.wallpaper-mode
-        ? self.fill.transparentize(1 - (root.primary ? max(0.86, root.fill-alpha) : root.fill-alpha))
-        : self.fill;
+    background: root.primary && root.enabled && !root.wallpaper-mode
+        ? (root.danger ? Theme.primary-danger-bg : pointer.has-hover ? Theme.primary-hover-bg : Theme.primary-bg)
+        : root.wallpaper-mode
+            ? self.fill.transparentize(1 - (root.primary ? max(0.86, root.fill-alpha) : root.fill-alpha))
+            : self.fill;
     opacity: pointer.pressed && enabled ? 0.86 : 1;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
-    if root.primary && root.enabled: Rectangle {
-        x: max(parent.border-radius * 0.75, 8px);
-        y: 1px;
-        width: max(0px, parent.width - 2 * self.x);
-        height: 1px;
-        background: Theme.dark ? #ffffff62 : #ffffff92;
-        accessible-role: none;
-    }
-    if root.primary && root.enabled: Rectangle {
-        x: max(parent.border-radius * 0.75, 8px);
-        y: parent.height - 2px;
-        width: max(0px, parent.width - 2 * self.x);
-        height: 1px;
-        background: #00000022;
-        accessible-role: none;
-    }
-    if !root.primary && !root.menu && root.enabled && (!root.subtle || pointer.has-hover || root.selected): Rectangle {
-        x: max(parent.border-radius * 0.75, 8px);
-        y: 1px;
-        width: max(0px, parent.width - 2 * self.x);
-        height: 1px;
-        background: Theme.glass-specular-strong;
-        accessible-role: none;
-    }
-    if !root.primary && !root.menu && root.enabled && (!root.subtle || pointer.has-hover || root.selected): Rectangle {
-        x: max(parent.border-radius * 0.75, 8px);
-        y: parent.height - 2px;
-        width: max(0px, parent.width - 2 * self.x);
-        height: 1px;
-        background: Theme.glass-caustic;
-        accessible-role: none;
-    }
     if root.menu && (root.selected || pointer.has-hover) && root.enabled: Rectangle {
         x: 2px; y: 7px; width: 2.5px; height: parent.height - 14px;
         border-radius: 1.5px;
@@ -690,11 +641,6 @@ export component SearchField inherits Rectangle {
         border-radius: Theme.control-radius; border-width: 1px;
         border-color: photo-input.has-focus ? Theme.brand.with-alpha(0.55) : Theme.glass-control-line;
         background: root.fill-alpha < 1 ? Theme.surface.with-alpha(root.fill-alpha) : Theme.glass-input;
-        Rectangle {
-            x: 10px; y: 1px; width: max(0px, parent.width - 20px); height: 1px;
-            background: Theme.glass-specular;
-            accessible-role: none;
-        }
         TouchArea {
             enabled: root.custom-mode && root.enabled;
             mouse-cursor: MouseCursor.text;
@@ -763,7 +709,7 @@ export component SearchField inherits Rectangle {
             clicked => { root.text = ""; root.edited(); photo-input.focus(); }
         }
         if photo-input.has-focus: Rectangle {
-            x: 10px; width: max(0px, parent.width - 20px); y: parent.height - 2px; height: 2px;
+            x: 12px; width: max(0px, parent.width - 24px); y: parent.height - 2px; height: 2px;
             border-radius: 1px; background: Theme.brand;
         }
     }
@@ -827,13 +773,8 @@ export component GlassComboBox inherits Rectangle {
     accessible-value: root.current-value;
     accessible-action-expand => { root.open-popup(); }
 
-    Rectangle {
-        x: 10px; y: 1px; width: max(0px, parent.width - 20px); height: 1px;
-        background: Theme.glass-specular;
-        accessible-role: none;
-    }
     if root.has-focus: Rectangle {
-        x: 10px; width: max(0px, parent.width - 20px); y: parent.height - 2px; height: 2px;
+        x: 12px; width: max(0px, parent.width - 24px); y: parent.height - 2px; height: 2px;
         border-radius: 1px; background: Theme.brand;
         accessible-role: none;
     }
@@ -910,8 +851,8 @@ export component GlassComboBox inherits Rectangle {
                 border-color: Theme.glass-menu-line;
                 background: Theme.glass-menu;
                 Rectangle {
-                    x: 10px; y: 1px; width: max(0px, parent.width - 20px); height: 1px;
-                    background: Theme.glass-specular-strong;
+                    x: 14px; y: 1px; width: max(0px, parent.width - 28px); height: 1px;
+                    background: @linear-gradient(90deg, transparent 0%, Theme.glass-specular 18%, Theme.glass-specular 82%, transparent 100%);
                     accessible-role: none;
                 }
                 ScrollView {
@@ -1010,14 +951,8 @@ export component ListEmpty inherits Rectangle {
             alignment: center;
             Rectangle {
                 width: 46px; height: 46px;
-                border-radius: 13px; background: Theme.glass-card-muted;
-                border-width: 1px; border-color: Theme.glass-line;
+                border-radius: 12px; background: Theme.medallion-bg;
                 accessible-role: none;
-                Rectangle {
-                    x: 9px; y: 1px; width: parent.width - 18px; height: 1px;
-                    background: Theme.glass-specular;
-                    accessible-role: none;
-                }
                 Image {
                     width: 22px; height: 22px;
                     source: root.icon; colorize: Theme.icon-brand;
@@ -1103,10 +1038,11 @@ export component WindowControl inherits Rectangle {
     in property <bool> nc-hovered;
     in property <bool> enabled: true;
     in property <bool> pill-inset;
+    in property <bool> high-contrast;
     in property <string> label;
     callback clicked();
     private property <bool> active-hover: root.enabled && (pointer.has-hover || root.nc-hovered);
-    private property <color> icon-color: !root.enabled ? Theme.muted : root.kind == 2 && root.active-hover ? #ffffff : root.active-hover ? Theme.ink : Theme.icon;
+    private property <color> icon-color: !root.enabled ? Theme.muted : root.kind == 2 && root.active-hover ? #ffffff : root.active-hover || root.high-contrast ? Theme.ink : Theme.icon;
     width: 36px;
     height: 30px;
     border-radius: 8px;
@@ -1120,12 +1056,6 @@ export component WindowControl inherits Rectangle {
         x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
         border-radius: 7px;
         background: root.kind == 2 ? Theme.close-hover : Theme.glass-control-hover;
-        accessible-role: none;
-    }
-    if !root.pill-inset && (root.resting-background.alpha > 0 || root.active-hover): Rectangle {
-        x: max(root.border-radius * 0.65, 6px); y: 1px;
-        width: max(0px, parent.width - 2 * self.x); height: 1px;
-        background: Theme.glass-specular-strong;
         accessible-role: none;
     }
     Image {
@@ -1164,13 +1094,11 @@ export component ThemeSwatch inherits Rectangle {
             Rectangle {
                 x: 0px; y: 1px; width: 12px; height: 12px; border-radius: 6px;
                 background: root.primary-tone;
-                border-width: 1px; border-color: #ffffff88;
                 accessible-role: none;
             }
             Rectangle {
                 x: 8px; y: 1px; width: 12px; height: 12px; border-radius: 6px;
                 background: root.secondary-tone;
-                border-width: 1px; border-color: #ffffff88;
                 accessible-role: none;
             }
         }
