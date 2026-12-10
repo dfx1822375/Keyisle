@@ -165,10 +165,10 @@ fn is_ascii_sequence(value: &str) -> bool {
 }
 
 // Shared with the native timer so file dialogs cannot suspend idle locking.
-pub struct LockClock(Mutex<(LockSettings, Instant, Option<u32>)>);
+pub struct LockClock(Mutex<(LockSettings, Instant, Option<u32>, bool)>);
 impl LockClock {
     pub fn new(settings: LockSettings) -> Self {
-        Self(Mutex::new((settings, Instant::now(), None)))
+        Self(Mutex::new((settings, Instant::now(), None, true)))
     }
     pub fn touch(&self) {
         self.0.lock().unwrap().1 = Instant::now();
@@ -177,6 +177,12 @@ impl LockClock {
         let mut state = self.0.lock().unwrap();
         state.0 = settings;
         state.1 = Instant::now();
+    }
+    pub fn set_lock_on_system_events(&self, enabled: bool) {
+        self.0.lock().unwrap().3 = enabled;
+    }
+    pub fn lock_on_system_events(&self) -> bool {
+        self.0.lock().unwrap().3
     }
     pub fn observe_input(&self, tick: u32, own_foreground: bool) {
         let mut state = self.0.lock().unwrap();
@@ -191,7 +197,7 @@ impl LockClock {
         self.0.lock().unwrap().0
     }
     pub fn expired(&self, computer_idle: Option<u32>) -> bool {
-        let (settings, used, _) = *self.0.lock().unwrap();
+        let (settings, used, _, _) = *self.0.lock().unwrap();
         settings.expired(computer_idle, used.elapsed())
     }
 }

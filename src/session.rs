@@ -8,6 +8,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
+use zeroize::Zeroizing;
 
 pub struct VaultCache {
     pub entries: Vec<(Summary, PreparedSummary)>,
@@ -43,6 +44,7 @@ pub struct Session {
     pub vault: Option<Vault>,
     pub vault_busy: bool,
     pub cache: Option<VaultCache>,
+    pub master_key: Option<Zeroizing<String>>,
     pub path: PathBuf,
     pub root: PathBuf,
     pub generation: u64,
@@ -81,6 +83,7 @@ impl Session {
             vault: None,
             vault_busy: false,
             cache: None,
+            master_key: None,
             path,
             root,
             generation: 0,
@@ -129,6 +132,7 @@ impl Session {
         self.vault = None;
         self.vault_busy = false;
         self.cache = None;
+        self.master_key = None;
         self.auth_owner = None;
     }
 

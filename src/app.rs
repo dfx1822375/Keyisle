@@ -571,7 +571,7 @@ enum JobResult {
     WallpaperLoaded(u64, Result<Option<(wallpaper::WallpaperPixels, i32)>, String>),
     WallpaperImported(u64, Result<wallpaper::ImportedWallpaper, String>),
     Reset(Result<(), String>),
-    Unlock(u64, Result<Vault, String>),
+    Unlock(u64, Result<(Vault, Zeroizing<String>), String>),
     Maintenance(Result<String, String>),
     Backup {
         generation: u64,
@@ -602,7 +602,7 @@ enum JobResult {
 }
 
 enum BackupOutcome {
-    Restored(Vault, PathBuf),
+    Restored(Vault, PathBuf, Zeroizing<String>),
     Deleted(usize),
 }
 
@@ -1305,7 +1305,7 @@ fn bind(
                     })
                     .and_then(|vault| {
                         vault.check()?;
-                        Ok(vault)
+                        Ok((vault, master))
                     });
                 jobs.send(JobResult::Unlock(generation, result));
             });
@@ -1955,7 +1955,15 @@ fn bind(
                     return;
                 }
             };
+            let stay_unlocked = match windows_password_manager::settings::load_stay_unlocked(&root) {
+                Ok(enabled) => enabled,
+                Err(message) => {
+                    ui.set_status(message.into());
+                    return;
+                }
+            };
             let settings = state.borrow().clock.settings();
+            let lock_on_system_events = state.borrow().clock.lock_on_system_events();
             let launch = startup::load_tray(&root)
                 .and_then(|tray| startup::enabled().map(|enabled| (tray, enabled)));
             match launch {
@@ -1982,6 +1990,8 @@ fn bind(
             ui.set_theme_choice(ui.get_theme_index());
             ui.set_appearance_choice(ui.get_appearance_mode());
             ui.set_screen_protection_choice(screen_protection);
+            ui.set_lock_on_system_events_choice(lock_on_system_events);
+            ui.set_stay_unlocked_choice(stay_unlocked);
             ui.set_auto_update_choice(auto_update);
             ui.invoke_reset_wallpaper_draft();
             ui.invoke_mark_settings_saved();
@@ -2222,7 +2232,7 @@ fn bind(
             std::thread::spawn(move || {
                 let result = if restore {
                     maintenance::restore_backup(&root, &active, &sources[0], &master, &cancel)
-                        .map(|(vault, path)| BackupOutcome::Restored(vault, path))
+                        .map(|(vault, path)| BackupOutcome::Restored(vault, path, master))
                 } else {
                     maintenance::delete_backups(&root, &active, &sources, &master, &cancel)
                         .map(BackupOutcome::Deleted)
@@ -3060,6 +3070,17 @@ pub fn run() -> Result<(), String> {
     } else {
         LockSettings::load(&root)?
     }));
+    let lock_on_system_events = if reset_boot {
+        true
+    } else {
+        windows_password_manager::settings::load_lock_on_system_events(&root)?
+    };
+    clock.set_lock_on_system_events(lock_on_system_events);
+    let stay_unlocked = Rc::new(Cell::new(if reset_boot {
+        false
+    } else {
+        windows_password_manager::settings::load_stay_unlocked(&root)?
+    }));
     let geometry_cache = Rc::new(Cell::new(if reset_boot {
         None
     } else {
@@ -3142,6 +3163,8 @@ pub fn run() -> Result<(), String> {
         ui.set_system_dark(platform::system_dark());
         ui.set_appearance_mode(appearance);
         ui.set_screen_protection_choice(screen_protection.get());
+        ui.set_lock_on_system_events_choice(lock_on_system_events);
+        ui.set_stay_unlocked_choice(stay_unlocked.get());
         ui.set_auto_update_choice(auto_update.get());
         ui.invoke_apply_appearance();
         let weak = ui.as_weak();
@@ -3861,6 +3884,7 @@ pub fn run() -> Result<(), String> {
                     }
                 }
                 schedule_clipboard_clear(&clip_seq, &clip_timer, Duration::ZERO);
+                platform::clear_session_token(&lock_layout_root);
                 session.borrow_mut().lock();
                 native_lock.set_unlocked(false);
                 for (weak, state, timer) in [
@@ -4192,6 +4216,7 @@ pub fn run() -> Result<(), String> {
         let main_weak = main.as_weak();
         let popup_weak = popup.as_weak();
         let protection = screen_protection.clone();
+        let stay_unlocked_pref = stay_unlocked.clone();
         let auto_update_pref = auto_update.clone();
         let save_update_ctrl = update_ctrl.clone();
         let save_jobs = jobs.clone();
@@ -4213,6 +4238,8 @@ pub fn run() -> Result<(), String> {
             let theme = ui.get_theme_choice();
             let appearance = ui.get_appearance_choice();
             let protect_screen = ui.get_screen_protection_choice();
+            let lock_system_events = ui.get_lock_on_system_events_choice();
+            let stay_unlocked_choice = ui.get_stay_unlocked_choice();
             let check_updates = ui.get_auto_update_choice();
             let backup_directory = ui.get_backup_directory_choice();
             let new_transparency = (ui.get_wallpaper_transparency_choice().round() as i32)
@@ -4246,6 +4273,20 @@ pub fn run() -> Result<(), String> {
                         &root,
                         protect_screen,
                     )?;
+                    windows_password_manager::settings::save_lock_on_system_events(
+                        &root,
+                        lock_system_events,
+                    )?;
+                    windows_password_manager::settings::save_stay_unlocked(
+                        &root,
+                        stay_unlocked_choice,
+                    )?;
+                    if stay_unlocked_choice {
+                        let s = session.borrow();
+                        if let Some(master) = s.master_key.as_ref() {
+                            platform::save_session_token(&root, &s.path, master.as_str())?;
+                        }
+                    }
                     windows_password_manager::settings::save_auto_update(&root, check_updates)?;
                     settings::save_backup_directory(&root, backup_directory.trim())?;
                     if wallpaper_changed {
@@ -4263,6 +4304,9 @@ pub fn run() -> Result<(), String> {
                 })();
                 if let Err(message) = write {
                     recorder.abort_shortcut();
+                    if !stay_unlocked_pref.get() {
+                        platform::clear_session_token(&root);
+                    }
                     return Err(match snapshot.restore() {
                         Ok(()) => format!("{message} 原设置已恢复。"),
                         Err(rollback) => format!("{message} {rollback}"),
@@ -4270,6 +4314,11 @@ pub fn run() -> Result<(), String> {
                 }
                 recorder.commit_shortcut();
                 clock.update(settings);
+                clock.set_lock_on_system_events(lock_system_events);
+                stay_unlocked_pref.set(stay_unlocked_choice);
+                if !stay_unlocked_choice {
+                    platform::clear_session_token(&root);
+                }
                 let protection_changed = protection.replace(protect_screen) != protect_screen;
                 auto_update_pref.set(check_updates);
                 for weak in [&main_weak, &popup_weak] {
@@ -4280,6 +4329,8 @@ pub fn run() -> Result<(), String> {
                         window.set_theme_index(theme);
                         window.set_appearance_mode(appearance);
                         window.set_screen_protection_choice(protect_screen);
+                        window.set_lock_on_system_events_choice(lock_system_events);
+                        window.set_stay_unlocked_choice(stay_unlocked_choice);
                         window.set_auto_update_choice(check_updates);
                         if wallpaper_changed {
                             if wallpaper_preview.size().width == 0 {
@@ -4659,6 +4710,7 @@ pub fn run() -> Result<(), String> {
         let clock = clock.clone();
         let reset_state = resetting.clone();
         let reset_restart = restart_after_reset.clone();
+        let job_stay_unlocked = stay_unlocked.clone();
         let job_update_ctrl = update_ctrl.clone();
         main.on_process_jobs(move || {
             let (Some(main), Some(popup)) = (main_weak.upgrade(), popup_weak.upgrade()) else {
@@ -4838,7 +4890,7 @@ pub fn run() -> Result<(), String> {
                             && !signal.load(Ordering::SeqCst)
                             && !main_state.borrow().auth_cancel.load(Ordering::SeqCst);
                         if !current {
-                            if let Ok(BackupOutcome::Restored(vault, path)) = result {
+                            if let Ok(BackupOutcome::Restored(vault, path, _)) = result {
                                 drop(vault);
                                 let _ = std::fs::remove_file(path);
                             }
@@ -4851,13 +4903,23 @@ pub fn run() -> Result<(), String> {
                             result
                         };
                         match result {
-                            Ok(BackupOutcome::Restored(vault, path)) => {
+                            Ok(BackupOutcome::Restored(vault, path, master)) => {
                                 main.invoke_lock_vault();
                                 let previous = session.borrow().path.clone();
                                 session.borrow_mut().path = path;
                                 let result = session.borrow_mut().accept(vault);
                                 if result.is_err() {
                                     session.borrow_mut().path = previous;
+                                } else {
+                                    if job_stay_unlocked.get() {
+                                        let s = session.borrow();
+                                        let _ = platform::save_session_token(
+                                            &s.root,
+                                            &s.path,
+                                            master.as_str(),
+                                        );
+                                    }
+                                    session.borrow_mut().master_key = Some(master);
                                 }
                                 main.invoke_session_changed();
                                 match result {
@@ -4911,7 +4973,18 @@ pub fn run() -> Result<(), String> {
                             None
                         } else {
                             let result = master_attempt_result(&mut session, result);
-                            Some(result.and_then(|vault| session.accept(vault)))
+                            Some(result.and_then(|(vault, master)| {
+                                session.accept(vault)?;
+                                if job_stay_unlocked.get() {
+                                    let _ = platform::save_session_token(
+                                        &session.root,
+                                        &session.path,
+                                        master.as_str(),
+                                    );
+                                }
+                                session.master_key = Some(master);
+                                Ok(())
+                            }))
                         };
                         drop(session);
                         main.invoke_session_changed();
@@ -5183,6 +5256,33 @@ pub fn run() -> Result<(), String> {
         });
     }
 
+    if reset_boot || resumed_master_change || !stay_unlocked.get() {
+        platform::clear_session_token(&root);
+    } else {
+        let vault_path = session.borrow().path.clone();
+        if vault_path.exists()
+            && let Some(master) = platform::load_session_token(&root, &vault_path)
+        {
+            match Vault::open(&vault_path, &master).and_then(|vault| {
+                vault.check()?;
+                Ok(vault)
+            }) {
+                Ok(vault) => {
+                    if session.borrow_mut().accept(vault).is_ok() {
+                        session.borrow_mut().master_key = Some(master);
+                        clock.touch();
+                        main.invoke_session_changed();
+                    } else {
+                        platform::clear_session_token(&root);
+                    }
+                }
+                Err(_) => {
+                    platform::clear_session_token(&root);
+                }
+            }
+        }
+    }
+
     if !std::env::args().any(|arg| arg == "--autostart")
         || !startup::load_tray(&session.borrow().root)?
         || resumed_master_change
@@ -5232,6 +5332,18 @@ pub fn run() -> Result<(), String> {
     main_timer.stop();
     popup_timer.stop();
     popup_watch_timer.stop();
+    if stay_unlocked.get() {
+        let s = session.borrow();
+        if s.is_unlocked()
+            && let Some(master) = s.master_key.as_ref()
+        {
+            let _ = platform::save_session_token(&s.root, &s.path, master.as_str());
+        } else {
+            platform::clear_session_token(&s.root);
+        }
+    } else {
+        platform::clear_session_token(&root);
+    }
     session.borrow_mut().lock();
     main_state
         .borrow()

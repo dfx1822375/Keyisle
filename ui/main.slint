@@ -208,6 +208,7 @@ export component AppWindow inherits Window {
     private property <string> settings-saved;
     private property <string> settings-draft: root.appearance-choice + "|" + root.theme-choice + "|"
         + root.timeout-index + "|" + root.idle-source-index + "|" + (root.screen-protection-choice ? "1" : "0")
+        + "|" + (root.lock-on-system-events-choice ? "1" : "0") + "|" + (root.stay-unlocked-choice ? "1" : "0")
         + "|" + (root.start-at-logon ? "1" : "0") + "|" + (root.start-in-tray ? "1" : "0")
         + "|" + (root.auto-update-choice ? "1" : "0") + "|" + root.shortcut-input + "|" + root.backup-directory-choice;
     public function mark-settings-saved() { root.settings-saved = root.settings-draft; }
@@ -216,6 +217,8 @@ export component AppWindow inherits Window {
     in-out property <bool> start-at-logon;
     in-out property <bool> start-in-tray;
     in-out property <bool> screen-protection-choice;
+    in-out property <bool> lock-on-system-events-choice: true;
+    in-out property <bool> stay-unlocked-choice;
     in-out property <bool> auto-update-choice: true;
     in-out property <string> backup-directory-choice;
     in property <string> backup-directory-label;
@@ -1488,7 +1491,9 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 CheckBox { text: "窗口防截屏保护（阻止截图与录屏软件捕获界面）"; checked <=> root.screen-protection-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                                Text { text: "Windows 锁屏、休眠和会话断开始终立即锁库。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
+                                CheckBox { text: "锁屏、睡眠或切换会话时立即锁定"; checked <=> root.lock-on-system-events-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                                CheckBox { text: "退出程序后保持登录（下次启动免输主密码）"; checked <=> root.stay-unlocked-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                                Text { text: "保持登录会使用当前 Windows 用户的 DPAPI 加密缓存解锁密钥；手动锁定、空闲锁库或修改主密码时会自动清除缓存。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
                             }
                         }
                         backup-panel := SectionCard {

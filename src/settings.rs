@@ -8,9 +8,13 @@ const BACKUP_DIRECTORY: &str = "backup-directory.txt";
 pub const WALLPAPER_FILE: &str = "wallpaper.bin";
 pub const WALLPAPER_TEMP: &str = "wallpaper.tmp";
 pub const WALLPAPER_LIMIT: u64 = 10 * 1024 * 1024;
-const FILES: [&str; 10] = [
+pub const SESSION_TOKEN_FILE: &str = "session-token.bin";
+pub const SESSION_TOKEN_TEMP: &str = "session-token.tmp";
+const FILES: [&str; 12] = [
     "shortcut.txt",
     "lock-settings.txt",
+    "lock-on-system-events.txt",
+    "stay-unlocked.txt",
     "launch-settings.txt",
     "theme.txt",
     "theme-palette.txt",
@@ -189,6 +193,46 @@ pub fn save_auto_update(root: &Path, enabled: bool) -> Result<(), String> {
     let temp = root.join("auto-update.tmp");
     fs::write(&temp, value).map_err(|_| "无法写入自动更新检查设置。")?;
     fs::rename(temp, root.join("auto-update.txt")).map_err(|_| "无法保存自动更新检查设置。".into())
+}
+
+pub fn load_lock_on_system_events(root: &Path) -> Result<bool, String> {
+    match fs::read_to_string(root.join("lock-on-system-events.txt")) {
+        Ok(text) => match text.trim() {
+            "0" | "off" => Ok(false),
+            "1" | "on" => Ok(true),
+            _ => Err("系统事件锁库设置无效，请保留文件并检查。".into()),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(_) => Err("无法读取系统事件锁库设置。".into()),
+    }
+}
+
+pub fn save_lock_on_system_events(root: &Path, enabled: bool) -> Result<(), String> {
+    let value = if enabled { "1\n" } else { "0\n" };
+    let temp = root.join("lock-on-system-events.tmp");
+    fs::write(&temp, value).map_err(|_| "无法写入系统事件锁库设置。")?;
+    fs::rename(temp, root.join("lock-on-system-events.txt"))
+        .map_err(|_| "无法保存系统事件锁库设置。".into())
+}
+
+pub fn load_stay_unlocked(root: &Path) -> Result<bool, String> {
+    match fs::read_to_string(root.join("stay-unlocked.txt")) {
+        Ok(text) => match text.trim() {
+            "0" | "off" => Ok(false),
+            "1" | "on" => Ok(true),
+            _ => Err("退出后保持登录设置无效，请保留文件并检查。".into()),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err("无法读取退出后保持登录设置。".into()),
+    }
+}
+
+pub fn save_stay_unlocked(root: &Path, enabled: bool) -> Result<(), String> {
+    let value = if enabled { "1\n" } else { "0\n" };
+    let temp = root.join("stay-unlocked.tmp");
+    fs::write(&temp, value).map_err(|_| "无法写入退出后保持登录设置。")?;
+    fs::rename(temp, root.join("stay-unlocked.txt"))
+        .map_err(|_| "无法保存退出后保持登录设置。".into())
 }
 
 pub struct Snapshot {
@@ -463,5 +507,27 @@ fn appearance_and_window_layout_validate_defaults_and_round_trip() {
     assert!(WindowLayout::load(&root).is_err());
     fs::write(root.join("appearance.txt"), "unknown").unwrap();
     assert!(load_appearance(&root).is_err());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn lock_on_system_events_and_stay_unlocked_round_trip_and_roll_back() {
+    let root = std::env::temp_dir().join(format!("lock-prefs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    assert!(load_lock_on_system_events(&root).unwrap());
+    assert!(!load_stay_unlocked(&root).unwrap());
+    let snap = Snapshot::capture(&root, false).unwrap();
+    save_lock_on_system_events(&root, false).unwrap();
+    save_stay_unlocked(&root, true).unwrap();
+    assert!(!load_lock_on_system_events(&root).unwrap());
+    assert!(load_stay_unlocked(&root).unwrap());
+    snap.restore().unwrap();
+    assert!(load_lock_on_system_events(&root).unwrap());
+    assert!(!load_stay_unlocked(&root).unwrap());
+    fs::write(root.join("lock-on-system-events.txt"), "maybe").unwrap();
+    assert!(load_lock_on_system_events(&root).is_err());
+    fs::write(root.join("stay-unlocked.txt"), "maybe").unwrap();
+    assert!(load_stay_unlocked(&root).is_err());
     fs::remove_dir_all(root).unwrap();
 }

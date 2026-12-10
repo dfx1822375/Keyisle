@@ -949,6 +949,8 @@ const RESET_PENDING: &str = "reset-pending";
 const RESET_SETTINGS: &[&str] = &[
     "shortcut.txt",
     "lock-settings.txt",
+    "lock-on-system-events.txt",
+    "stay-unlocked.txt",
     "launch-settings.txt",
     "theme.txt",
     "theme-palette.txt",
@@ -960,6 +962,8 @@ const RESET_SETTINGS: &[&str] = &[
     "last-vault.txt",
     "shortcut.tmp",
     "lock-settings.tmp",
+    "lock-on-system-events.tmp",
+    "stay-unlocked.tmp",
     "launch-settings.tmp",
     "theme.tmp",
     "theme-palette.tmp",
@@ -979,8 +983,12 @@ const RESET_SETTINGS: &[&str] = &[
     "settings-rollback-7.tmp",
     "settings-rollback-8.tmp",
     "settings-rollback-9.tmp",
+    "settings-rollback-10.tmp",
+    "settings-rollback-11.tmp",
     crate::settings::WALLPAPER_FILE,
     crate::settings::WALLPAPER_TEMP,
+    crate::settings::SESSION_TOKEN_FILE,
+    crate::settings::SESSION_TOKEN_TEMP,
 ];
 
 fn reset_owned(relative: &Path) -> bool {
