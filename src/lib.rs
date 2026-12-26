@@ -8,6 +8,7 @@ pub mod session;
 pub mod settings;
 pub mod shortcut;
 pub mod startup;
+pub mod totp;
 pub mod update;
 pub mod vault;
 
