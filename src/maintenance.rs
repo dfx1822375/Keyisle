@@ -946,59 +946,18 @@ mod tests {
 }
 
 const RESET_PENDING: &str = "reset-pending";
-const RESET_SETTINGS: &[&str] = &[
-    "shortcut.txt",
-    "lock-settings.txt",
-    "lock-on-system-events.txt",
-    "stay-unlocked.txt",
-    "launch-settings.txt",
-    "theme.txt",
-    "theme-palette.txt",
-    "appearance.txt",
-    "screen-protection.txt",
-    "auto-update.txt",
-    "backup-directory.txt",
-    "window.txt",
-    "last-vault.txt",
-    "shortcut.tmp",
-    "lock-settings.tmp",
-    "lock-on-system-events.tmp",
-    "stay-unlocked.tmp",
-    "launch-settings.tmp",
-    "theme.tmp",
-    "theme-palette.tmp",
-    "appearance.tmp",
-    "screen-protection.tmp",
-    "auto-update.tmp",
-    "backup-directory.tmp",
-    "window.tmp",
-    "last-vault.tmp",
-    "settings-rollback-0.tmp",
-    "settings-rollback-1.tmp",
-    "settings-rollback-2.tmp",
-    "settings-rollback-3.tmp",
-    "settings-rollback-4.tmp",
-    "settings-rollback-5.tmp",
-    "settings-rollback-6.tmp",
-    "settings-rollback-7.tmp",
-    "settings-rollback-8.tmp",
-    "settings-rollback-9.tmp",
-    "settings-rollback-10.tmp",
-    "settings-rollback-11.tmp",
-    "settings-rollback-12.tmp",
-    crate::settings::SESSION_FILL,
-    crate::settings::SESSION_FILL_TEMP,
-    crate::settings::WALLPAPER_FILE,
-    crate::settings::WALLPAPER_TEMP,
-    crate::settings::SESSION_TOKEN_FILE,
-    crate::settings::SESSION_TOKEN_TEMP,
-];
+
+fn is_reset_setting_file(name: &str) -> bool {
+    crate::settings::SNAPSHOT_FILES.contains(&name)
+        || crate::settings::SNAPSHOT_TEMP_FILES.contains(&name)
+        || crate::settings::RESET_EXTRA_FILES.contains(&name)
+        || (0..crate::settings::SNAPSHOT_FILES.len())
+            .any(|index| name == format!("settings-rollback-{index}.tmp"))
+}
 
 fn reset_owned(relative: &Path) -> bool {
     if relative.components().count() == 1
-        && relative
-            .to_str()
-            .is_some_and(|s| RESET_SETTINGS.contains(&s))
+        && relative.to_str().is_some_and(is_reset_setting_file)
     {
         return true;
     }
@@ -1284,6 +1243,91 @@ mod reset_tests {
         assert!(!reset_pending(&root));
         fs::remove_dir_all(root).unwrap();
         fs::remove_file(outside).unwrap();
+    }
+    #[test]
+    fn reset_owned_preserves_legacy_whitelist_and_rejects_unowned_temps() {
+        let legacy_expected = [
+            "shortcut.txt",
+            "lock-settings.txt",
+            "lock-on-system-events.txt",
+            "stay-unlocked.txt",
+            "session-fill.txt",
+            "launch-settings.txt",
+            "theme.txt",
+            "theme-palette.txt",
+            "appearance.txt",
+            "screen-protection.txt",
+            "auto-update.txt",
+            "backup-directory.txt",
+            "wallpaper.bin",
+            "shortcut.tmp",
+            "lock-settings.tmp",
+            "lock-on-system-events.tmp",
+            "stay-unlocked.tmp",
+            "session-fill.tmp",
+            "launch-settings.tmp",
+            "theme.tmp",
+            "theme-palette.tmp",
+            "appearance.tmp",
+            "screen-protection.tmp",
+            "auto-update.tmp",
+            "backup-directory.tmp",
+            "wallpaper.tmp",
+            "window.txt",
+            "window.tmp",
+            "last-vault.txt",
+            "last-vault.tmp",
+            "session-token.bin",
+            "session-token.tmp",
+            "settings-rollback-0.tmp",
+            "settings-rollback-1.tmp",
+            "settings-rollback-2.tmp",
+            "settings-rollback-3.tmp",
+            "settings-rollback-4.tmp",
+            "settings-rollback-5.tmp",
+            "settings-rollback-6.tmp",
+            "settings-rollback-7.tmp",
+            "settings-rollback-8.tmp",
+            "settings-rollback-9.tmp",
+            "settings-rollback-10.tmp",
+            "settings-rollback-11.tmp",
+            "settings-rollback-12.tmp",
+        ];
+        for name in legacy_expected {
+            assert!(reset_owned(Path::new(name)), "expected reset_owned({name})");
+        }
+        assert_eq!(
+            crate::settings::SNAPSHOT_FILES.len(),
+            crate::settings::SNAPSHOT_TEMP_FILES.len()
+        );
+        for (index, (file, temp)) in crate::settings::SNAPSHOT_FILES
+            .iter()
+            .zip(crate::settings::SNAPSHOT_TEMP_FILES.iter())
+            .enumerate()
+        {
+            assert!(reset_owned(Path::new(file)));
+            assert!(reset_owned(Path::new(temp)));
+            assert!(reset_owned(Path::new(&format!(
+                "settings-rollback-{index}.tmp"
+            ))));
+        }
+        for rejected in [
+            "settings-rollback-13.tmp",
+            "settings-rollback-999.tmp",
+            "settings-rollback-0001.tmp",
+            "settings-rollback--1.tmp",
+            "settings-rollback-abc.tmp",
+            "unknown.tmp",
+            "backups/theme.txt",
+            "backups/settings-rollback-0.tmp",
+            "../theme.txt",
+            "theme.txt-wal",
+        ] {
+            assert!(
+                !reset_owned(Path::new(rejected)),
+                "unexpected reset_owned({rejected})"
+            );
+        }
     }
     #[cfg(windows)]
     #[test]

@@ -12,7 +12,7 @@ pub const SESSION_TOKEN_FILE: &str = "session-token.bin";
 pub const SESSION_TOKEN_TEMP: &str = "session-token.tmp";
 pub const SESSION_FILL: &str = "session-fill.txt";
 pub const SESSION_FILL_TEMP: &str = "session-fill.tmp";
-const FILES: [&str; 13] = [
+pub const SNAPSHOT_FILES: [&str; 13] = [
     "shortcut.txt",
     "lock-settings.txt",
     "lock-on-system-events.txt",
@@ -26,6 +26,29 @@ const FILES: [&str; 13] = [
     "auto-update.txt",
     BACKUP_DIRECTORY,
     WALLPAPER_FILE,
+];
+pub const SNAPSHOT_TEMP_FILES: [&str; 13] = [
+    "shortcut.tmp",
+    "lock-settings.tmp",
+    "lock-on-system-events.tmp",
+    "stay-unlocked.tmp",
+    SESSION_FILL_TEMP,
+    "launch-settings.tmp",
+    "theme.tmp",
+    "theme-palette.tmp",
+    "appearance.tmp",
+    "screen-protection.tmp",
+    "auto-update.tmp",
+    "backup-directory.tmp",
+    WALLPAPER_TEMP,
+];
+pub const RESET_EXTRA_FILES: &[&str] = &[
+    "window.txt",
+    "window.tmp",
+    "last-vault.txt",
+    "last-vault.tmp",
+    SESSION_TOKEN_FILE,
+    SESSION_TOKEN_TEMP,
 ];
 
 pub fn backup_directory(root: &Path) -> Result<PathBuf, String> {
@@ -259,7 +282,7 @@ pub struct Snapshot {
 impl Snapshot {
     pub fn capture(root: &Path, include_wallpaper: bool) -> Result<Self, String> {
         let mut files = Vec::new();
-        for name in FILES {
+        for name in SNAPSHOT_FILES {
             if name == WALLPAPER_FILE && !include_wallpaper {
                 continue;
             }
@@ -319,15 +342,22 @@ impl Snapshot {
 fn rollback_preserves_exact_files_and_absent_defaults() {
     let root = std::env::temp_dir().join(format!("settings-snapshot-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
-    fs::write(root.join(FILES[0]), b"Ctrl+Alt+P\n").unwrap();
+    fs::write(root.join(SNAPSHOT_FILES[0]), b"Ctrl+Alt+P\n").unwrap();
     let snapshot = Snapshot::capture(&root, true).unwrap();
-    for name in FILES {
+    for name in SNAPSHOT_FILES {
         fs::write(root.join(name), b"new").unwrap();
     }
     snapshot.restore().unwrap();
-    assert_eq!(fs::read(root.join(FILES[0])).unwrap(), b"Ctrl+Alt+P\n");
-    assert!(FILES[1..].iter().all(|name| !root.join(name).exists()));
-    fs::create_dir(root.join(FILES[1])).unwrap();
+    assert_eq!(
+        fs::read(root.join(SNAPSHOT_FILES[0])).unwrap(),
+        b"Ctrl+Alt+P\n"
+    );
+    assert!(
+        SNAPSHOT_FILES[1..]
+            .iter()
+            .all(|name| !root.join(name).exists())
+    );
+    fs::create_dir(root.join(SNAPSHOT_FILES[1])).unwrap();
     assert!(Snapshot::capture(&root, true).is_err());
     fs::remove_dir_all(root).unwrap();
 }
