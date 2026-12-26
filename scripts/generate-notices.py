@@ -69,5 +69,7 @@ if missing:
     raise SystemExit('Missing upstream licence text: ' + ', '.join(f'{item["name"]} {item["version"]}' for item in missing))
 sections.extend(f'LICENCE TEXT {reference}\n\n{body}' for body, reference in licence_texts.items())
 output = PROJECT / 'THIRD-PARTY-NOTICES.txt'
-output.write_text('\n\n' + ('\n\n' + '=' * 72 + '\n\n').join(sections) + '\n')
+rendered = '\n\n' + ('\n\n' + '=' * 72 + '\n\n').join(sections) + '\n'
+cleaned = '\n'.join(line.rstrip() for line in rendered.splitlines()) + '\n'
+output.write_text(cleaned, encoding='utf-8')
 print(f'Collected notices for {collected_count} active locked packages.')

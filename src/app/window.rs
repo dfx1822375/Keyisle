@@ -710,6 +710,23 @@ pub(super) fn bind_window_lifecycle(
                         platform::set_screen_protection(id, true);
                     }
                     ui.set_repaint_frame(!ui.get_repaint_frame());
+                    if !ui.get_compact()
+                        && ui.get_unlocked()
+                        && ui.get_editing()
+                        && !ui.get_verification_active()
+                        && ui.window().is_visible()
+                        && !ui.window().is_minimized()
+                        && !ui.get_edit_totp_input().is_empty()
+                        && ui.get_edit_totp_preview().is_empty()
+                        && ui.get_edit_totp_error().is_empty()
+                    {
+                        let weak_preview = ui.as_weak();
+                        Timer::single_shot(Duration::ZERO, move || {
+                            if let Some(ui) = weak_preview.upgrade() {
+                                ui.invoke_edit_totp_changed();
+                            }
+                        });
+                    }
                 }
                 window.request_redraw();
                 if matches!(event, WindowEvent::Focused(true)) {

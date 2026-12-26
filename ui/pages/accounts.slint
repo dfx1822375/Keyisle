@@ -509,13 +509,25 @@ export component AccountsPage inherits GlassBackdrop {
             }
             HorizontalLayout {
                 height: 30px; y: (parent.height - self.height) / 2;
-                padding-left: 10px; padding-right: 10px; spacing: 10px;
+                padding-left: 10px; padding-right: 6px; spacing: 10px;
                 alignment: start;
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Enter"; action: "密码"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Enter"; action: "用户名"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Shift+Enter"; action: "连填"; action-color: root.list-label-color; }
-                KeyHint { y: (parent.height - self.height) / 2; keys: "Alt+Enter"; action: "验证码"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Shift+M"; action: "管理"; action-color: root.list-label-color; }
+                Rectangle { horizontal-stretch: 1; accessible-role: none; }
+                Button {
+                    y: (parent.height - self.height) / 2;
+                    height: 24px;
+                    label-padding: 8px;
+                    label-font-size: 11.5px;
+                    subtle: true;
+                    text: "验证码 (Alt+Enter)";
+                    accessible-label: "填入两步验证码";
+                    fill-alpha: root.wallpaper-text-fill;
+                    enabled: root.can-fill && !root.busy && !root.ui-blocked && root.selected >= 0;
+                    clicked => { root.fill(FillAction.totp); }
+                }
             }
         }
         if root.status != "": StatusBanner { text: root.status; success: root.status-success; compact: root.compact; }
