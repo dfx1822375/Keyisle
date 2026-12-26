@@ -182,83 +182,120 @@ pub fn save_theme(root: &Path, index: i32) -> Result<(), String> {
     }
 }
 
-pub fn load_screen_protection(root: &Path) -> Result<bool, String> {
-    match fs::read_to_string(root.join("screen-protection.txt")) {
+fn load_bool_setting(
+    root: &Path,
+    file: &str,
+    default: bool,
+    invalid_err: &str,
+    read_err: &str,
+) -> Result<bool, String> {
+    match fs::read_to_string(root.join(file)) {
         Ok(text) => match text.trim() {
             "0" | "off" => Ok(false),
             "1" | "on" => Ok(true),
-            _ => Err("防截屏保护设置无效，请保留文件并检查。".into()),
+            _ => Err(invalid_err.into()),
         },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(_) => Err("无法读取防截屏保护设置。".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(default),
+        Err(_) => Err(read_err.into()),
     }
+}
+
+fn save_bool_setting(
+    root: &Path,
+    file: &str,
+    temp: &str,
+    enabled: bool,
+    write_err: &str,
+    save_err: &str,
+) -> Result<(), String> {
+    let value = if enabled { "1\n" } else { "0\n" };
+    let temp_path = root.join(temp);
+    fs::write(&temp_path, value).map_err(|_| write_err)?;
+    fs::rename(temp_path, root.join(file)).map_err(|_| save_err.into())
+}
+
+pub fn load_screen_protection(root: &Path) -> Result<bool, String> {
+    load_bool_setting(
+        root,
+        "screen-protection.txt",
+        false,
+        "防截屏保护设置无效，请保留文件并检查。",
+        "无法读取防截屏保护设置。",
+    )
 }
 
 pub fn save_screen_protection(root: &Path, enabled: bool) -> Result<(), String> {
-    let value = if enabled { "1\n" } else { "0\n" };
-    let temp = root.join("screen-protection.tmp");
-    fs::write(&temp, value).map_err(|_| "无法写入防截屏保护设置。")?;
-    fs::rename(temp, root.join("screen-protection.txt"))
-        .map_err(|_| "无法保存防截屏保护设置。".into())
+    save_bool_setting(
+        root,
+        "screen-protection.txt",
+        "screen-protection.tmp",
+        enabled,
+        "无法写入防截屏保护设置。",
+        "无法保存防截屏保护设置。",
+    )
 }
 
 pub fn load_auto_update(root: &Path) -> Result<bool, String> {
-    match fs::read_to_string(root.join("auto-update.txt")) {
-        Ok(text) => match text.trim() {
-            "0" | "off" => Ok(false),
-            "1" | "on" => Ok(true),
-            _ => Err("自动更新检查设置无效，请保留文件并检查。".into()),
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
-        Err(_) => Err("无法读取自动更新检查设置。".into()),
-    }
+    load_bool_setting(
+        root,
+        "auto-update.txt",
+        true,
+        "自动更新检查设置无效，请保留文件并检查。",
+        "无法读取自动更新检查设置。",
+    )
 }
 
 pub fn save_auto_update(root: &Path, enabled: bool) -> Result<(), String> {
-    let value = if enabled { "1\n" } else { "0\n" };
-    let temp = root.join("auto-update.tmp");
-    fs::write(&temp, value).map_err(|_| "无法写入自动更新检查设置。")?;
-    fs::rename(temp, root.join("auto-update.txt")).map_err(|_| "无法保存自动更新检查设置。".into())
+    save_bool_setting(
+        root,
+        "auto-update.txt",
+        "auto-update.tmp",
+        enabled,
+        "无法写入自动更新检查设置。",
+        "无法保存自动更新检查设置。",
+    )
 }
 
 pub fn load_lock_on_system_events(root: &Path) -> Result<bool, String> {
-    match fs::read_to_string(root.join("lock-on-system-events.txt")) {
-        Ok(text) => match text.trim() {
-            "0" | "off" => Ok(false),
-            "1" | "on" => Ok(true),
-            _ => Err("系统事件锁库设置无效，请保留文件并检查。".into()),
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
-        Err(_) => Err("无法读取系统事件锁库设置。".into()),
-    }
+    load_bool_setting(
+        root,
+        "lock-on-system-events.txt",
+        true,
+        "系统事件锁库设置无效，请保留文件并检查。",
+        "无法读取系统事件锁库设置。",
+    )
 }
 
 pub fn save_lock_on_system_events(root: &Path, enabled: bool) -> Result<(), String> {
-    let value = if enabled { "1\n" } else { "0\n" };
-    let temp = root.join("lock-on-system-events.tmp");
-    fs::write(&temp, value).map_err(|_| "无法写入系统事件锁库设置。")?;
-    fs::rename(temp, root.join("lock-on-system-events.txt"))
-        .map_err(|_| "无法保存系统事件锁库设置。".into())
+    save_bool_setting(
+        root,
+        "lock-on-system-events.txt",
+        "lock-on-system-events.tmp",
+        enabled,
+        "无法写入系统事件锁库设置。",
+        "无法保存系统事件锁库设置。",
+    )
 }
 
 pub fn load_stay_unlocked(root: &Path) -> Result<bool, String> {
-    match fs::read_to_string(root.join("stay-unlocked.txt")) {
-        Ok(text) => match text.trim() {
-            "0" | "off" => Ok(false),
-            "1" | "on" => Ok(true),
-            _ => Err("退出后保持登录设置无效，请保留文件并检查。".into()),
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(_) => Err("无法读取退出后保持登录设置。".into()),
-    }
+    load_bool_setting(
+        root,
+        "stay-unlocked.txt",
+        false,
+        "退出后保持登录设置无效，请保留文件并检查。",
+        "无法读取退出后保持登录设置。",
+    )
 }
 
 pub fn save_stay_unlocked(root: &Path, enabled: bool) -> Result<(), String> {
-    let value = if enabled { "1\n" } else { "0\n" };
-    let temp = root.join("stay-unlocked.tmp");
-    fs::write(&temp, value).map_err(|_| "无法写入退出后保持登录设置。")?;
-    fs::rename(temp, root.join("stay-unlocked.txt"))
-        .map_err(|_| "无法保存退出后保持登录设置。".into())
+    save_bool_setting(
+        root,
+        "stay-unlocked.txt",
+        "stay-unlocked.tmp",
+        enabled,
+        "无法写入退出后保持登录设置。",
+        "无法保存退出后保持登录设置。",
+    )
 }
 
 // A missing, malformed or unreadable preference must never opt the user in.
@@ -584,5 +621,40 @@ fn lock_on_system_events_and_stay_unlocked_round_trip_and_roll_back() {
     assert!(load_lock_on_system_events(&root).is_err());
     fs::write(root.join("stay-unlocked.txt"), "maybe").unwrap();
     assert!(load_stay_unlocked(&root).is_err());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn session_fill_strictly_rejects_relaxed_values_and_symlinks() {
+    let root = std::env::temp_dir().join(format!("session-fill-strict-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    assert!(!load_session_fill(&root));
+    for rejected in [
+        &b"0\n"[..],
+        b"1",
+        b"on\n",
+        b"on",
+        b"1\r\n",
+        b" 1\n",
+        b"1 \n",
+        b"1?",
+    ] {
+        fs::write(root.join(SESSION_FILL), rejected).unwrap();
+        assert!(!load_session_fill(&root));
+    }
+    fs::write(root.join(SESSION_FILL), b"1\n").unwrap();
+    assert!(load_session_fill(&root));
+    fs::remove_file(root.join(SESSION_FILL)).unwrap();
+    fs::create_dir(root.join(SESSION_FILL)).unwrap();
+    assert!(!load_session_fill(&root));
+    fs::remove_dir(root.join(SESSION_FILL)).unwrap();
+    #[cfg(unix)]
+    {
+        fs::write(root.join("target-session-fill"), b"1\n").unwrap();
+        std::os::unix::fs::symlink(root.join("target-session-fill"), root.join(SESSION_FILL))
+            .unwrap();
+        assert!(!load_session_fill(&root));
+    }
     fs::remove_dir_all(root).unwrap();
 }
