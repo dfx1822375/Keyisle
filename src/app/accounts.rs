@@ -5,7 +5,7 @@ use std::{
     path::PathBuf,
     rc::Rc,
     sync::{Arc, atomic::AtomicBool},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows_password_manager::{
     csv_import,
@@ -18,9 +18,9 @@ use zeroize::Zeroizing;
 
 use super::AppWindow;
 use super::state::{
-    JobDispatcher, JobResult, State, authorize, available, clear_csv, clear_details, clear_editor,
-    clear_totp_runtime, guard_draft, refresh, reset_secret_masks, schedule_clipboard_clear,
-    selected_id, success, window_id,
+    ClipboardState, JobDispatcher, JobResult, State, authorize, available, clear_csv,
+    clear_details, clear_editor, clear_totp_runtime, guard_draft, refresh, reset_secret_masks,
+    schedule_clipboard_clear, selected_id, success, window_id,
 };
 
 pub(super) fn bind_csv(ui: &AppWindow, state: &Rc<RefCell<State>>, jobs: &JobDispatcher) {
@@ -175,7 +175,7 @@ pub(super) fn bind_entries(
     ui: &AppWindow,
     state: &Rc<RefCell<State>>,
     clock: &Arc<LockClock>,
-    clipboard_token: &Rc<Cell<platform::ClipboardToken>>,
+    clipboard_state: &Rc<Cell<ClipboardState>>,
     clipboard_timer: &Rc<Timer>,
 ) {
     {
@@ -545,7 +545,7 @@ pub(super) fn bind_entries(
     {
         let weak = ui.as_weak();
         let state = state.clone();
-        let token_cell = clipboard_token.clone();
+        let clip_state = clipboard_state.clone();
         let timer_ref = clipboard_timer.clone();
         ui.on_copy_details_totp(move || {
             let Some(ui) = weak.upgrade() else { return };
@@ -572,30 +572,44 @@ pub(super) fn bind_entries(
             match generated {
                 Err(message) => ui.set_status(message.into()),
                 Ok(code) => {
-                    let clear_secs = u64::from(code.remaining()).clamp(1, 15);
+                    let copy_started = Instant::now();
                     let copy_res = window_id(&ui)
                         .and_then(|owner| platform::copy_protected_text(owner, code.code()));
+                    let clear_delay = code
+                        .remaining_duration()
+                        .min(Duration::from_secs(15))
+                        .saturating_sub(copy_started.elapsed());
+                    let label_secs = clear_delay
+                        .as_secs()
+                        .saturating_add(u64::from(clear_delay.subsec_nanos() > 0))
+                        .clamp(1, 15);
                     match copy_res {
-                        Ok(Some(token)) => {
-                            token_cell.set(token);
-                            schedule_clipboard_clear(
-                                &token_cell,
-                                &timer_ref,
-                                Duration::from_secs(clear_secs),
-                            );
+                        Ok(platform::ClipboardCopyOutcome::Confirmed(token)) => {
+                            clip_state.set(ClipboardState::Confirmed(token));
+                            schedule_clipboard_clear(&clip_state, &timer_ref, clear_delay);
                             success(
                                 &ui,
                                 format!(
-                                    "已临时复制两步验证码（已排除剪贴板历史，{clear_secs} 秒后或锁库自动清除）。"
+                                    "已临时复制两步验证码（已排除剪贴板历史，约 {label_secs} 秒后或锁库自动清除）。"
                                 ),
                             );
                         }
-                        Ok(None) => {
-                            token_cell.set(platform::ClipboardToken::default());
+                        Ok(platform::ClipboardCopyOutcome::PendingConfirm(pending)) => {
+                            clip_state.set(ClipboardState::PendingConfirm(pending, Instant::now()));
+                            schedule_clipboard_clear(&clip_state, &timer_ref, clear_delay);
+                            success(
+                                &ui,
+                                format!(
+                                    "已复制两步验证码（剪贴板暂被占用，待确认后约 {label_secs} 秒内自动清除）。"
+                                ),
+                            );
+                        }
+                        Ok(platform::ClipboardCopyOutcome::Replaced) => {
+                            clip_state.set(ClipboardState::Empty);
                             timer_ref.stop();
                             success(
                                 &ui,
-                                "已复制两步验证码（剪贴板已被其他程序更新或占用，无法保证自动清除）。"
+                                "已复制两步验证码（剪贴板已被其他程序更新，无法保证自动清除）。"
                                     .into(),
                             );
                         }
@@ -608,7 +622,7 @@ pub(super) fn bind_entries(
     for copy_secret in [false, true] {
         let weak = ui.as_weak();
         let state = state.clone();
-        let token_cell = clipboard_token.clone();
+        let clip_state = clipboard_state.clone();
         let timer_ref = clipboard_timer.clone();
         let handler = move || {
             let Some(ui) = weak.upgrade() else {
@@ -637,22 +651,31 @@ pub(super) fn bind_entries(
                 window_id(&ui).and_then(|owner| platform::copy_protected_text(owner, &value))
             });
             match result {
-                Ok(Some(token)) => {
-                    token_cell.set(token);
-                    schedule_clipboard_clear(&token_cell, &timer_ref, Duration::from_secs(15));
+                Ok(platform::ClipboardCopyOutcome::Confirmed(token)) => {
+                    clip_state.set(ClipboardState::Confirmed(token));
+                    schedule_clipboard_clear(&clip_state, &timer_ref, Duration::from_secs(15));
                     let label = if copy_secret { "密码" } else { "用户名" };
                     success(
                         &ui,
                         format!("已临时复制{label}（已排除剪贴板历史，15 秒后或锁库自动清除）。"),
                     );
                 }
-                Ok(None) => {
-                    token_cell.set(platform::ClipboardToken::default());
+                Ok(platform::ClipboardCopyOutcome::PendingConfirm(pending)) => {
+                    clip_state.set(ClipboardState::PendingConfirm(pending, Instant::now()));
+                    schedule_clipboard_clear(&clip_state, &timer_ref, Duration::from_secs(15));
+                    let label = if copy_secret { "密码" } else { "用户名" };
+                    success(
+                        &ui,
+                        format!("已复制{label}（剪贴板暂被占用，待确认后将自动清除）。"),
+                    );
+                }
+                Ok(platform::ClipboardCopyOutcome::Replaced) => {
+                    clip_state.set(ClipboardState::Empty);
                     timer_ref.stop();
                     let label = if copy_secret { "密码" } else { "用户名" };
                     success(
                         &ui,
-                        format!("已复制{label}（剪贴板已被其他程序更新或占用，无法保证自动清除）。"),
+                        format!("已复制{label}（剪贴板已被其他程序更新，无法保证自动清除）。"),
                     );
                 }
                 Err(message) => ui.set_status(message.into()),

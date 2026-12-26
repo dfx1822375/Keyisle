@@ -47,7 +47,7 @@ fn bind(
     panel: usize,
     lock_signal: Arc<AtomicBool>,
     popup_watch: Option<Rc<Timer>>,
-    clipboard_token: Rc<Cell<platform::ClipboardToken>>,
+    clipboard_state: Rc<Cell<ClipboardState>>,
     clipboard_timer: Rc<Timer>,
 ) -> (Rc<RefCell<State>>, Rc<Timer>) {
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
@@ -365,7 +365,7 @@ fn bind(
             });
         });
     }
-    accounts::bind_entries(ui, &state, &clock, &clipboard_token, &clipboard_timer);
+    accounts::bind_entries(ui, &state, &clock, &clipboard_state, &clipboard_timer);
     fill::bind_verification(ui, &state, &jobs, &clock, &lock_signal);
     settings_ui::bind_settings_panel(ui, &state);
     maintenance_ui::bind_panel_maintenance(ui, &state, &jobs);
@@ -521,7 +521,7 @@ pub fn run() -> Result<(), String> {
         ui: main.as_weak(),
     };
     let popup_watch_timer = Rc::new(Timer::default());
-    let clipboard_token = Rc::new(Cell::new(platform::ClipboardToken::default()));
+    let clipboard_state = Rc::new(Cell::new(ClipboardState::Empty));
     let clipboard_timer = Rc::new(Timer::default());
 
     let (main_state, main_timer) = bind(
@@ -532,7 +532,7 @@ pub fn run() -> Result<(), String> {
         0,
         lock_signal.clone(),
         None,
-        clipboard_token.clone(),
+        clipboard_state.clone(),
         clipboard_timer.clone(),
     );
     let (popup_state, popup_timer) = bind(
@@ -543,7 +543,7 @@ pub fn run() -> Result<(), String> {
         1,
         lock_signal.clone(),
         Some(popup_watch_timer.clone()),
-        clipboard_token.clone(),
+        clipboard_state.clone(),
         clipboard_timer.clone(),
     );
 
@@ -688,7 +688,7 @@ pub fn run() -> Result<(), String> {
             let popup_timer = popup_timer.clone();
             let popup_watch = popup_watch_timer.clone();
             let native_lock = native.clone();
-            let clip_token = clipboard_token.clone();
+            let clip_state = clipboard_state.clone();
             let clip_timer = clipboard_timer.clone();
             let lock_layout_cache = geometry_cache.clone();
             let lock_layout_paused = geometry_paused.clone();
@@ -710,7 +710,7 @@ pub fn run() -> Result<(), String> {
                         }
                     }
                 }
-                schedule_clipboard_clear(&clip_token, &clip_timer, Duration::ZERO);
+                schedule_clipboard_clear(&clip_state, &clip_timer, Duration::ZERO);
                 platform::clear_session_token(&lock_layout_root);
                 session.borrow_mut().lock();
                 native_lock.set_unlocked(false);
@@ -934,8 +934,7 @@ pub fn run() -> Result<(), String> {
     };
     clipboard_timer.stop();
     for _ in 0..20 {
-        if platform::clear_clipboard_if_matches(clipboard_token.get()) {
-            clipboard_token.set(platform::ClipboardToken::default());
+        if try_clear_clipboard_state(&clipboard_state) {
             break;
         }
         std::thread::sleep(Duration::from_millis(15));

@@ -185,6 +185,7 @@ impl TotpConfig {
 pub struct TotpCode {
     code: Zeroizing<String>,
     remaining: u32,
+    remaining_duration: Duration,
     period: u32,
     step: u64,
 }
@@ -204,6 +205,10 @@ impl TotpCode {
         self.remaining
     }
 
+    pub const fn remaining_duration(&self) -> Duration {
+        self.remaining_duration
+    }
+
     pub const fn period(&self) -> u32 {
         self.period
     }
@@ -214,25 +219,33 @@ impl TotpCode {
 }
 
 pub fn generate_at(config: &TotpConfig, unix_secs: u64) -> Result<TotpCode, String> {
+    generate_at_duration(config, Duration::from_secs(unix_secs))
+}
+
+pub fn generate_at_duration(config: &TotpConfig, since_epoch: Duration) -> Result<TotpCode, String> {
+    let unix_secs = since_epoch.as_secs();
     let period = u64::from(config.period);
     let step = unix_secs / period;
-    let remaining = (period - (unix_secs % period)) as u32;
+    let elapsed_secs = unix_secs % period;
+    let remaining = (period - elapsed_secs) as u32;
+    let elapsed_in_period = Duration::new(elapsed_secs, since_epoch.subsec_nanos());
+    let remaining_duration = Duration::from_secs(period).saturating_sub(elapsed_in_period);
     let key = decode_base32_bytes(config.secret.as_str())?;
     let code = hotp_raw(&key, config.algorithm, config.digits, step)?;
     Ok(TotpCode {
         code,
         remaining,
+        remaining_duration,
         period: config.period,
         step,
     })
 }
 
 pub fn generate_now(config: &TotpConfig) -> Result<TotpCode, String> {
-    let unix_secs = SystemTime::now()
+    let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|_| "系统时间异常（早于 1970 年），无法生成两步验证码。".to_string())?
-        .as_secs();
-    generate_at(config, unix_secs)
+        .map_err(|_| "系统时间异常（早于 1970 年），无法生成两步验证码。".to_string())?;
+    generate_at_duration(config, since_epoch)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -665,6 +678,11 @@ mod tests {
         assert_eq!(code8.code().len(), 8);
         assert_eq!(code8.formatted().len(), 9);
         assert_eq!((code8.step(), code8.remaining(), code8.period()), (1, 60, 60));
+
+        // Sub-second remaining duration preserves precise expiry near period boundary.
+        let near_end = generate_at_duration(&cfg, Duration::new(29, 950_000_000)).unwrap();
+        assert_eq!(near_end.remaining(), 1);
+        assert_eq!(near_end.remaining_duration(), Duration::from_millis(50));
     }
 
     #[test]

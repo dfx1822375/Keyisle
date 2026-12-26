@@ -1,4 +1,4 @@
-use crate::platform::{self, ClipboardToken, Target};
+use crate::platform::{self, ClipboardConfirm, ClipboardToken, PendingClipboard, Target};
 use crate::wallpaper;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -645,27 +645,107 @@ pub(super) struct UpdateController {
     pub(super) pending_launch: Option<PreparedUpdate>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum ClipboardState {
+    #[default]
+    Empty,
+    Confirmed(ClipboardToken),
+    PendingConfirm(PendingClipboard, Instant),
+}
+
+pub(super) fn try_clear_clipboard_state(state: &Cell<ClipboardState>) -> bool {
+    match state.get() {
+        ClipboardState::Empty => true,
+        ClipboardState::Confirmed(token) => {
+            if platform::clear_clipboard_if_matches(token) {
+                state.set(ClipboardState::Empty);
+                true
+            } else {
+                false
+            }
+        }
+        ClipboardState::PendingConfirm(pending, started) => {
+            match platform::try_confirm_clipboard(pending) {
+                ClipboardConfirm::Confirmed(token) => {
+                    if platform::clear_clipboard_if_matches(token) {
+                        state.set(ClipboardState::Empty);
+                        true
+                    } else {
+                        state.set(ClipboardState::Confirmed(token));
+                        false
+                    }
+                }
+                ClipboardConfirm::Replaced => {
+                    state.set(ClipboardState::Empty);
+                    true
+                }
+                ClipboardConfirm::Busy => {
+                    if started.elapsed() > Duration::from_secs(5) {
+                        state.set(ClipboardState::Empty);
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn schedule_clipboard_clear(
-    token: &Rc<Cell<ClipboardToken>>,
+    state: &Rc<Cell<ClipboardState>>,
     timer: &Rc<Timer>,
     delay: Duration,
 ) {
     timer.stop();
-    if !token.get().is_valid() {
+    if matches!(state.get(), ClipboardState::Empty) {
         return;
     }
-    if delay.is_zero() && platform::clear_clipboard_if_matches(token.get()) {
-        token.set(ClipboardToken::default());
+    if delay.is_zero() && try_clear_clipboard_state(state) {
         return;
     }
-    let token = token.clone();
+    let state = state.clone();
     let timer_weak = Rc::downgrade(timer);
     let deadline = Instant::now() + delay;
-    timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
-        if !token.get().is_valid()
-            || (Instant::now() >= deadline && platform::clear_clipboard_if_matches(token.get()))
-        {
-            token.set(ClipboardToken::default());
+    timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
+        let done = match state.get() {
+            ClipboardState::Empty => true,
+            ClipboardState::Confirmed(token) => {
+                if Instant::now() >= deadline && platform::clear_clipboard_if_matches(token) {
+                    state.set(ClipboardState::Empty);
+                    true
+                } else {
+                    false
+                }
+            }
+            ClipboardState::PendingConfirm(pending, started) => {
+                match platform::try_confirm_clipboard(pending) {
+                    ClipboardConfirm::Confirmed(token) => {
+                        state.set(ClipboardState::Confirmed(token));
+                        if Instant::now() >= deadline && platform::clear_clipboard_if_matches(token)
+                        {
+                            state.set(ClipboardState::Empty);
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    ClipboardConfirm::Replaced => {
+                        state.set(ClipboardState::Empty);
+                        true
+                    }
+                    ClipboardConfirm::Busy => {
+                        if started.elapsed() > Duration::from_secs(5) {
+                            state.set(ClipboardState::Empty);
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
+            }
+        };
+        if done {
             if let Some(timer) = timer_weak.upgrade() {
                 timer.stop();
             }
