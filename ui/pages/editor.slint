@@ -3,6 +3,7 @@ import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, S
 
 export component EditorPage inherits GlassBackdrop {
     in property <int> focus-request;
+    init => { if (self.visible) { edit-name-input.focus(); } }
     changed focus-request => { if (self.visible) { edit-name-input.focus(); } }
     in property <bool> edit-is-new;
     in property <bool> ui-blocked;

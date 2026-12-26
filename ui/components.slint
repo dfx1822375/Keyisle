@@ -1122,7 +1122,10 @@ export component TotpSecretField inherits Rectangle {
                             else if (position.x + self.x > viewport.width - 2px) { self.scroll-x = viewport.width - position.x - 2px; }
                         }
                         key-pressed(event) => {
-                            if (event.modifiers.control && (event.text == "c" || event.text == "C" || event.text == "x" || event.text == "X" || event.text == Key.Insert)) {
+                            if (event.modifiers.control && (event.text == "c" || event.text == "C" || event.text == "x" || event.text == "X" || event.text == "z" || event.text == "Z" || event.text == "y" || event.text == "Y" || event.text == Key.Insert)) {
+                                return accept;
+                            }
+                            if (event.modifiers.alt && event.text == Key.Backspace) {
                                 return accept;
                             }
                             if (event.modifiers.shift && event.text == Key.Delete) {

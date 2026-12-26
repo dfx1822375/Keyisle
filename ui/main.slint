@@ -598,11 +598,11 @@ export component AppWindow inherits Window {
         }
 
         // ==================== 3. ACCOUNT EDITOR ====================
-        if !root.compact: EditorPage {
+        if !root.compact && root.unlocked && root.editing: EditorPage {
             focus-request: root.main-focus-serial;
             x: 0px; y: 0px;
             width: parent.width; height: parent.height;
-            visible: root.unlocked && root.editing && !root.verification-active && !root.settings-open && !root.maintenance-open && !root.backups-open;
+            visible: !root.verification-active && !root.settings-open && !root.maintenance-open && !root.backups-open;
             edit-is-new: root.edit-is-new;
             ui-blocked: root.ui-blocked;
             secret-serial: root.secret-serial;
