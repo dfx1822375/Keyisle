@@ -47,9 +47,12 @@ impl JobDispatcher {
 
 pub(super) struct Pending {
     pub(super) target: Target,
+    pub(super) mode: FillMode,
+    pub(super) generation: u64,
     pub(super) inputs: Zeroizing<Vec<InputUnit>>,
     pub(super) password: Zeroizing<Vec<InputUnit>>,
     pub(super) tab_sent: Option<Instant>,
+    pub(super) rollover_wait: Option<(u64, u32, Instant)>,
     pub(super) panel: usize,
     pub(super) started: Instant,
     pub(super) restored: Option<Instant>,

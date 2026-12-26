@@ -12,6 +12,8 @@ use std::{
 use windows_password_manager::{
     FillMode, InputUnit, fill_plan,
     security::{LockClock, ProtectedAction},
+    totp::{self, RolloverDecision},
+    totp_input_units,
     vault::Vault,
 };
 use zeroize::Zeroizing;
@@ -205,6 +207,28 @@ pub(super) fn bind_fill(
                 report(&ui, &mut current, message, watch.as_deref());
                 return;
             }
+            if mode == FillMode::Totp {
+                let has_totp = match current
+                    .session
+                    .borrow()
+                    .vault
+                    .as_ref()
+                    .ok_or("密码库已锁定。".to_string())
+                    .and_then(|v| v.totp_digits(record))
+                {
+                    Ok(digits) => digits.is_some(),
+                    Err(message) => {
+                        ui.set_status(message.into());
+                        return;
+                    }
+                };
+                if !has_totp {
+                    ui.set_status("该账号未配置两步验证。".into());
+                    drop(current);
+                    ui.invoke_focus_search();
+                    return;
+                }
+            }
             if !authorize(&ui, &mut current, ProtectedAction::Fill(record, mode)) {
                 drop(current);
                 ui.invoke_session_changed();
@@ -212,48 +236,63 @@ pub(super) fn bind_fill(
                 return;
             }
             current.clock.touch();
-            let credential = match current
-                .session
-                .borrow()
-                .vault
-                .as_ref()
-                .ok_or("密码库已锁定。".to_string())
-                .and_then(|v| v.get(record))
-            {
-                Ok(value) => value,
-                Err(message) => {
-                    ui.set_status(message.into());
+            let generation = current.session.borrow().generation;
+            let (inputs, password) = if mode == FillMode::Totp {
+                if lock_signal.load(Ordering::SeqCst) {
                     return;
                 }
-            };
-            if lock_signal.load(Ordering::SeqCst) {
-                return;
-            }
-            let mut inputs = Zeroizing::new(
-                match fill_plan(&credential.username, &credential.password, mode) {
-                    Ok(inputs) => inputs,
-                    Err(error) => {
-                        ui.set_status(format!("{error} 可选择其他账号或填充方式后重试。").into());
-                        ui.invoke_focus_search();
+                // Never pre-generate or retain TOTP secrets/codes before final SendInput.
+                (Zeroizing::new(Vec::new()), Zeroizing::new(Vec::new()))
+            } else {
+                let credential = match current
+                    .session
+                    .borrow()
+                    .vault
+                    .as_ref()
+                    .ok_or("密码库已锁定。".to_string())
+                    .and_then(|v| v.get(record))
+                {
+                    Ok(value) => value,
+                    Err(message) => {
+                        ui.set_status(message.into());
                         return;
                     }
-                },
-            );
-            let password = Zeroizing::new(
-                if let Some(tab) = inputs
-                    .iter()
-                    .position(|unit| matches!(unit, InputUnit::Tab))
-                {
-                    inputs.split_off(tab + 1)
-                } else {
-                    Vec::new()
-                },
-            );
+                };
+                if lock_signal.load(Ordering::SeqCst) {
+                    return;
+                }
+                let mut inputs = Zeroizing::new(
+                    match fill_plan(&credential.username, &credential.password, mode) {
+                        Ok(inputs) => inputs,
+                        Err(error) => {
+                            ui.set_status(
+                                format!("{error} 可选择其他账号或填充方式后重试。").into(),
+                            );
+                            ui.invoke_focus_search();
+                            return;
+                        }
+                    },
+                );
+                let password = Zeroizing::new(
+                    if let Some(tab) = inputs
+                        .iter()
+                        .position(|unit| matches!(unit, InputUnit::Tab))
+                    {
+                        inputs.split_off(tab + 1)
+                    } else {
+                        Vec::new()
+                    },
+                );
+                (inputs, password)
+            };
             current.pending = Some(Pending {
                 target,
+                mode,
+                generation,
                 inputs,
                 password,
                 tab_sent: None,
+                rollover_wait: None,
                 panel,
                 started: Instant::now(),
                 restored: None,
@@ -274,7 +313,13 @@ pub(super) fn bind_fill(
                     return;
                 };
                 let mut state = state.borrow_mut();
-                if lock_signal.load(Ordering::SeqCst) || session.borrow().vault.is_none() {
+                let invalid_session = lock_signal.load(Ordering::SeqCst)
+                    || session.borrow().vault.is_none()
+                    || state
+                        .pending
+                        .as_ref()
+                        .is_some_and(|pending| pending.generation != session.borrow().generation);
+                if invalid_session {
                     state.pending = None;
                     state.target = None;
                     ui.set_busy(false);
@@ -305,12 +350,64 @@ pub(super) fn bind_fill(
                     if restored.elapsed() < Duration::from_millis(120) {
                         return;
                     }
-                    match pending.target.fill(&pending.inputs) {
-                        Ok(()) if !pending.password.is_empty() => {
-                            pending.tab_sent = Some(Instant::now());
-                            None
+                    if pending.mode == FillMode::Totp {
+                        if let Err(error) = pending.target.verify_focus() {
+                            Some(Err(error))
+                        } else {
+                            let generated = (|| {
+                                let session = session.borrow();
+                                let vault = session
+                                    .vault
+                                    .as_ref()
+                                    .ok_or_else(|| "密码库已锁定。".to_string())?;
+                                let config = vault
+                                    .totp(pending.record)?
+                                    .ok_or_else(|| "该账号未配置两步验证，已取消填充。".to_string())?;
+                                totp::generate_now(&config)
+                            })();
+                            match generated {
+                                Err(error) => Some(Err(error)),
+                                Ok(code) => {
+                                    let wait_state = pending
+                                        .rollover_wait
+                                        .map(|(step, period, at)| (step, period, at.elapsed()));
+                                    match totp::decide_totp_rollover(
+                                        wait_state,
+                                        code.step(),
+                                        code.remaining(),
+                                        code.period(),
+                                    ) {
+                                        RolloverDecision::Wait {
+                                            initial_step,
+                                            period,
+                                        } => {
+                                            if pending.rollover_wait.is_none() {
+                                                pending.rollover_wait =
+                                                    Some((initial_step, period, Instant::now()));
+                                            }
+                                            None
+                                        }
+                                        RolloverDecision::Cancel(message) => {
+                                            Some(Err(message.to_string()))
+                                        }
+                                        RolloverDecision::SendNow => {
+                                            match totp_input_units(code.code()) {
+                                                Ok(units) => Some(pending.target.fill(&units)),
+                                                Err(error) => Some(Err(error.to_string())),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        result => Some(result),
+                    } else {
+                        match pending.target.fill(&pending.inputs) {
+                            Ok(()) if !pending.password.is_empty() => {
+                                pending.tab_sent = Some(Instant::now());
+                                None
+                            }
+                            result => Some(result),
+                        }
                     }
                 } else if !platform::is_foreground(pending.panel) {
                     Some(Err("等待期间窗口已切换，已取消填充。".into()))

@@ -218,6 +218,21 @@ impl Target {
         Ok(())
     }
 
+    pub fn verify_focus(&self) -> Result<(), String> {
+        self.verify_foreground()?;
+        unsafe {
+            let mut info: GUITHREADINFO = zeroed();
+            info.cbSize = size_of::<GUITHREADINFO>() as u32;
+            if GetForegroundWindow() as usize != self.window
+                || GetGUIThreadInfo(self.thread, &mut info) == 0
+                || info.hwndFocus as usize != self.focus
+            {
+                return Err("输入焦点已变化，已取消填充。请重新点击目标输入框。".into());
+            }
+        }
+        Ok(())
+    }
+
     pub fn after_tab(&self) -> Result<Option<Self>, String> {
         self.verify_foreground()?;
         let next = Self::capture().ok_or("无法确认切换后的输入框，已取消密码填充。")?;

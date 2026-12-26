@@ -8,7 +8,7 @@
 use hmac::{Hmac, Mac};
 use sha1::Sha1;
 use sha2::{Sha256, Sha512};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 pub const MAX_INPUT_BYTES: usize = 4096;
@@ -218,6 +218,53 @@ pub fn generate_now(config: &TotpConfig) -> Result<TotpCode, String> {
         .map_err(|_| "系统时间异常（早于 1970 年），无法生成两步验证码。".to_string())?
         .as_secs();
     generate_at(config, unix_secs)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RolloverDecision {
+    SendNow,
+    Wait { initial_step: u64, period: u32 },
+    Cancel(&'static str),
+}
+
+pub const MAX_ROLLOVER_WAIT: Duration = Duration::from_secs(2);
+
+/// Decides whether a TOTP Quick Fill send should proceed immediately, wait for the next time
+/// step (when <= 1s remains), or cancel on timeout, sleep/resume, backward clock jump, or config change.
+pub fn decide_totp_rollover(
+    wait_state: Option<(u64, u32, Duration)>,
+    step: u64,
+    remaining: u32,
+    period: u32,
+) -> RolloverDecision {
+    match wait_state {
+        None => {
+            if remaining <= 1 {
+                RolloverDecision::Wait {
+                    initial_step: step,
+                    period,
+                }
+            } else {
+                RolloverDecision::SendNow
+            }
+        }
+        Some((initial_step, initial_period, waited)) => {
+            if period != initial_period {
+                RolloverDecision::Cancel("两步验证配置已变化，已取消填充。")
+            } else if waited > MAX_ROLLOVER_WAIT {
+                RolloverDecision::Cancel("等待下一周期两步验证码超时，已取消填充。")
+            } else if step < initial_step {
+                RolloverDecision::Cancel("检测到系统时间回跳，已取消两步验证码填充。")
+            } else if step > initial_step {
+                RolloverDecision::SendNow
+            } else {
+                RolloverDecision::Wait {
+                    initial_step,
+                    period: initial_period,
+                }
+            }
+        }
+    }
 }
 
 fn hotp_raw(
@@ -669,5 +716,43 @@ mod tests {
         assert!(TotpConfig::from_stored("JBSWY3DPEHPK3PXP", "SHA1", 7, 30).is_err());
         assert!(TotpConfig::from_stored("JBSWY3DPEHPK3PXP", "SHA1", 6, 10).is_err());
         assert!(TotpConfig::from_stored("BAD!", "SHA1", 6, 30).is_err());
+    }
+
+    #[test]
+    fn rollover_decision_waits_for_next_step_and_cancels_on_timeout_or_clock_jump() {
+        assert_eq!(
+            decide_totp_rollover(None, 100, 2, 30),
+            RolloverDecision::SendNow
+        );
+        assert_eq!(
+            decide_totp_rollover(None, 100, 1, 30),
+            RolloverDecision::Wait {
+                initial_step: 100,
+                period: 30
+            }
+        );
+        assert_eq!(
+            decide_totp_rollover(Some((100, 30, Duration::from_millis(800))), 100, 1, 30),
+            RolloverDecision::Wait {
+                initial_step: 100,
+                period: 30
+            }
+        );
+        assert_eq!(
+            decide_totp_rollover(Some((100, 30, Duration::from_millis(1200))), 101, 30, 30),
+            RolloverDecision::SendNow
+        );
+        assert!(matches!(
+            decide_totp_rollover(Some((100, 30, Duration::from_millis(500))), 99, 25, 30),
+            RolloverDecision::Cancel(_)
+        ));
+        assert!(matches!(
+            decide_totp_rollover(Some((100, 30, Duration::from_millis(2001))), 101, 30, 30),
+            RolloverDecision::Cancel(_)
+        ));
+        assert!(matches!(
+            decide_totp_rollover(Some((100, 30, Duration::from_millis(200))), 101, 60, 60),
+            RolloverDecision::Cancel(_)
+        ));
     }
 }
