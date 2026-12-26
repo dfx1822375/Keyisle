@@ -11,6 +11,9 @@ description = "A lightweight local password manager for Windows"
 rusqlite = { version = "0.42", features = ["sqlcipher", "modern_sqlite"] }
 zeroize = "1.8"
 pinyin = { version = "=0.11.0", default-features = false, features = ["plain", "heteronym"] }
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
 
 [target.'cfg(not(windows))'.dependencies]
 rusqlite = { version = "0.42", features = ["bundled-sqlcipher"] }
