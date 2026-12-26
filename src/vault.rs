@@ -756,31 +756,6 @@ impl Vault {
         Ok(count)
     }
 
-    pub fn import_many_with_totp(
-        &mut self,
-        records: &[(Credential, Option<TotpConfig>)],
-    ) -> Result<usize> {
-        let tx = db(self
-            .conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;
-        let mut keys = ImportKeys::load(&tx)?;
-        let mut count = 0;
-        for (record, totp) in records {
-            validate_record(record)?;
-            if keys.insert(&record.title, &record.username, &record.url) {
-                db(tx.execute(INSERT_CREDENTIAL, insert_values(record)))?;
-                let id = tx.last_insert_rowid();
-                ensure_no_orphan_totp_for_new_id(&tx, id)?;
-                if let Some(cfg) = totp {
-                    upsert_totp_row(&tx, id, cfg)?;
-                }
-                count += 1;
-            }
-        }
-        db(tx.commit())?;
-        Ok(count)
-    }
-
     pub fn toggle_pin(&mut self, id: i64) -> Result<bool> {
         let tx = db(self
             .conn
@@ -1292,21 +1267,23 @@ mod tests {
         assert_eq!(vault.list().unwrap().len(), 1);
         assert!(
             vault
-                .import_many_with_totp(&[
-                    (
-                        super::Credential {
+                .import_many_records(&[
+                    crate::csv_import::ImportRecord {
+                        credential: super::Credential {
                             title: "BatchFirst".into(),
                             ..Default::default()
                         },
-                        None,
-                    ),
-                    (
-                        super::Credential {
+                        totp: None,
+                        invalid_totp: false,
+                    },
+                    crate::csv_import::ImportRecord {
+                        credential: super::Credential {
                             title: "BatchFailTotp".into(),
                             ..Default::default()
                         },
-                        Some(cfg.clone_config()),
-                    ),
+                        totp: Some(cfg.clone_config()),
+                        invalid_totp: false,
+                    },
                 ])
                 .is_err()
         );

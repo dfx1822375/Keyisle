@@ -214,12 +214,11 @@ pub(super) fn bind_entries(
                 return;
             }
             let raw = Zeroizing::new(ui.get_edit_totp_input().to_string());
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
+            if totp::trim_ascii_spaces(raw.as_str()).is_empty() {
                 clear_totp_runtime(&ui, &mut state.borrow_mut());
                 return;
             }
-            match TotpConfig::parse(trimmed) {
+            match TotpConfig::parse(raw.as_str()) {
                 Err(message) => {
                     let mut st = state.borrow_mut();
                     clear_totp_runtime(&ui, &mut st);
@@ -822,19 +821,17 @@ pub(super) fn bind_entries(
                 1 => Ok(TotpChange::Keep),
                 3 => Ok(TotpChange::Clear),
                 2 => {
-                    let trimmed = raw_totp.trim();
-                    if trimmed.is_empty() {
+                    if totp::trim_ascii_spaces(raw_totp.as_str()).is_empty() {
                         Err("请输入新的两步验证密钥，或点击「取消更换」保留原配置。".into())
                     } else {
-                        TotpConfig::parse(trimmed).map(TotpChange::Set)
+                        TotpConfig::parse(raw_totp.as_str()).map(TotpChange::Set)
                     }
                 }
                 _ => {
-                    let trimmed = raw_totp.trim();
-                    if trimmed.is_empty() {
+                    if totp::trim_ascii_spaces(raw_totp.as_str()).is_empty() {
                         Ok(TotpChange::Keep)
                     } else {
-                        TotpConfig::parse(trimmed).map(TotpChange::Set)
+                        TotpConfig::parse(raw_totp.as_str()).map(TotpChange::Set)
                     }
                 }
             };

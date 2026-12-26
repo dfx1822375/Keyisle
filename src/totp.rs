@@ -170,6 +170,7 @@ impl TotpConfig {
             && self.period == other.period
     }
 
+    #[cfg(test)]
     pub fn clone_config(&self) -> Self {
         Self {
             secret: Zeroizing::new(self.secret.as_str().to_owned()),
@@ -356,7 +357,7 @@ fn hotp_raw(
     Ok(Zeroizing::new(format!("{:0width$}", binary % modulo)))
 }
 
-fn trim_ascii_spaces(s: &str) -> &str {
+pub fn trim_ascii_spaces(s: &str) -> &str {
     s.trim_matches(' ')
 }
 
@@ -382,9 +383,13 @@ fn parse_otpauth_uri(uri: &str) -> Result<TotpConfig, String> {
     if !authority.eq_ignore_ascii_case("totp") {
         return Err("不支持的两步验证类型（仅支持 otpauth://totp/）。".into());
     }
-    let (_label, query) = rest
+    let (label, query) = rest
         .split_once('?')
         .ok_or_else(|| "两步验证链接缺少查询参数。".to_string())?;
+    let decoded_label = percent_decode_once(label)?;
+    if decoded_label.chars().any(char::is_control) {
+        return Err("两步验证链接标签包含非法控制字符。".into());
+    }
     if query.is_empty() {
         return Err("两步验证链接缺少 secret 参数。".into());
     }
@@ -405,8 +410,11 @@ fn parse_otpauth_uri(uri: &str) -> Result<TotpConfig, String> {
             return Err("两步验证链接包含空参数名。".into());
         }
         let key = percent_decode_once(raw_key)?;
-        let key_lower = key.to_ascii_lowercase();
         let val = percent_decode_once(raw_val)?;
+        if key.chars().any(char::is_control) || val.chars().any(char::is_control) {
+            return Err("两步验证链接参数包含非法控制字符。".into());
+        }
+        let key_lower = key.to_ascii_lowercase();
         match key_lower.as_str() {
             "secret" => {
                 if secret.is_some() {
@@ -755,6 +763,12 @@ mod tests {
             "otpauth://totp:443/Test?secret=JBSWY3DPEHPK3PXP",
             "otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&&issuer=x",
             "otpauth:totp/Test?secret=JBSWY3DPEHPK3PXP",
+            "otpauth://totp/Bad%ZZLabel?secret=JBSWY3DPEHPK3PXP",
+            "otpauth://totp/Bad%0ALabel?secret=JBSWY3DPEHPK3PXP",
+            "otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&issuer=Bad%00Val",
+            "\u{00A0}JBSWY3DPEHPK3PXP",
+            "\u{3000}JBSWY3DPEHPK3PXP",
+            "\tJBSWY3DPEHPK3PXP",
         ] {
             assert!(TotpConfig::parse(bad).is_err(), "expected URI rejection for {bad:?}");
         }

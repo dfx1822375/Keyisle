@@ -263,9 +263,9 @@ fn extract_row_totp(
 ) -> Result<(Option<TotpConfig>, bool), String> {
     let mut non_empty: Vec<&str> = Vec::new();
     for &col in totp_columns {
-        let trimmed = cells[col].trim();
-        if !trimmed.is_empty() {
-            non_empty.push(trimmed);
+        let raw = cells[col].as_str();
+        if !crate::totp::trim_ascii_spaces(raw).is_empty() {
+            non_empty.push(raw);
         }
     }
     if non_empty.is_empty() {
