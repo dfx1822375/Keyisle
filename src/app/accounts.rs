@@ -383,7 +383,8 @@ pub(super) fn bind_entries(
                 .ok_or("密码库已锁定。".to_string())
                 .and_then(|v| v.details(id));
             match record {
-                Ok((record, has_password, _totp_digits)) => {
+                Ok((record, has_password, totp_digits)) => {
+                    clear_totp_runtime(&ui, &mut state);
                     clear_details(&ui);
                     state.details_id = Some(id);
                     state.clock.touch();
@@ -391,6 +392,7 @@ pub(super) fn bind_entries(
                     ui.set_details_sensitive(record.sensitive);
                     ui.set_details_user(record.username.into());
                     ui.set_details_has_password(has_password);
+                    ui.set_details_totp_digits(totp_digits.map_or(0, i32::from));
                     ui.set_details_category(record.category.into());
                     ui.set_details_tags(record.tags.into());
                     ui.set_details_url(record.url.into());
@@ -448,6 +450,157 @@ pub(super) fn bind_entries(
                 match state.session.borrow().vault.as_ref().unwrap().password(id) {
                     Ok(password) => ui.set_details_password(password.as_str().into()),
                     Err(error) => ui.set_status(error.into()),
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_reveal_details_totp(move |reveal| {
+            let Some(ui) = weak.upgrade() else { return };
+            if !reveal {
+                clear_totp_runtime(&ui, &mut state.borrow_mut());
+                return;
+            }
+            let config = {
+                let st = state.borrow();
+                if !ui.get_details_open() || !available(&st) {
+                    return;
+                }
+                let Some(id) = st.details_id else {
+                    return;
+                };
+                st.clock.touch();
+                st.session
+                    .borrow()
+                    .vault
+                    .as_ref()
+                    .ok_or_else(|| "密码库已锁定。".to_string())
+                    .and_then(|v| v.totp(id))
+            };
+            match config {
+                Ok(Some(config)) => match totp::generate_now(&config) {
+                    Ok(code) => {
+                        let formatted = code.formatted();
+                        ui.set_details_totp_code(formatted.as_str().into());
+                        ui.set_details_totp_remaining(code.remaining() as i32);
+                        ui.set_details_totp_period(code.period() as i32);
+                        ui.set_details_totp_revealed(true);
+                        let mut st = state.borrow_mut();
+                        st.totp_config = Some(config);
+                        let weak_tick = weak.clone();
+                        let state_tick = state.clone();
+                        // Refresh revealed TOTP every 1s without resetting the idle-lock clock.
+                        st.totp_timer
+                            .start(TimerMode::Repeated, Duration::from_secs(1), move || {
+                                let Some(ui) = weak_tick.upgrade() else {
+                                    return;
+                                };
+                                let mut st = state_tick.borrow_mut();
+                                if !ui.get_details_open()
+                                    || !ui.get_unlocked()
+                                    || ui.get_verification_active()
+                                    || !ui.window().is_visible()
+                                    || ui.window().is_minimized()
+                                {
+                                    clear_totp_runtime(&ui, &mut st);
+                                    return;
+                                }
+                                let Some(cfg) = st.totp_config.as_ref() else {
+                                    st.totp_timer.stop();
+                                    return;
+                                };
+                                match totp::generate_now(cfg) {
+                                    Ok(next) => {
+                                        let formatted = next.formatted();
+                                        ui.set_details_totp_code(formatted.as_str().into());
+                                        ui.set_details_totp_remaining(next.remaining() as i32);
+                                        ui.set_details_totp_period(next.period() as i32);
+                                    }
+                                    Err(message) => {
+                                        clear_totp_runtime(&ui, &mut st);
+                                        ui.set_status(message.into());
+                                    }
+                                }
+                            });
+                    }
+                    Err(message) => {
+                        clear_totp_runtime(&ui, &mut state.borrow_mut());
+                        ui.set_status(message.into());
+                    }
+                },
+                Ok(None) => {
+                    clear_totp_runtime(&ui, &mut state.borrow_mut());
+                    ui.set_details_totp_digits(0);
+                    ui.set_status("该账号未配置两步验证。".into());
+                }
+                Err(message) => {
+                    clear_totp_runtime(&ui, &mut state.borrow_mut());
+                    ui.set_status(message.into());
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let token_cell = clipboard_token.clone();
+        let timer_ref = clipboard_timer.clone();
+        ui.on_copy_details_totp(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let generated = {
+                let st = state.borrow();
+                if !ui.get_details_open() || !available(&st) {
+                    return;
+                }
+                let Some(id) = st.details_id else {
+                    return;
+                };
+                st.clock.touch();
+                st.session
+                    .borrow()
+                    .vault
+                    .as_ref()
+                    .ok_or_else(|| "密码库已锁定。".to_string())
+                    .and_then(|v| v.totp(id))
+                    .and_then(|cfg| {
+                        let cfg = cfg.ok_or_else(|| "该账号未配置两步验证。".to_string())?;
+                        totp::generate_now(&cfg)
+                    })
+            };
+            match generated {
+                Err(message) => ui.set_status(message.into()),
+                Ok(code) => {
+                    let clear_secs = u64::from(code.remaining()).clamp(1, 15);
+                    let copy_res = window_id(&ui)
+                        .and_then(|owner| platform::copy_protected_text(owner, code.code()));
+                    match copy_res {
+                        Ok(Some(token)) => {
+                            token_cell.set(token);
+                            schedule_clipboard_clear(
+                                &token_cell,
+                                &timer_ref,
+                                Duration::from_secs(clear_secs),
+                            );
+                            success(
+                                &ui,
+                                format!(
+                                    "已临时复制两步验证码（已排除剪贴板历史，{clear_secs} 秒后或锁库自动清除）。"
+                                ),
+                            );
+                        }
+                        Ok(None) => {
+                            token_cell.set(platform::ClipboardToken::default());
+                            timer_ref.stop();
+                            success(
+                                &ui,
+                                "已复制两步验证码（剪贴板已被其他程序更新或占用，无法保证自动清除）。"
+                                    .into(),
+                            );
+                        }
+                        Err(message) => ui.set_status(message.into()),
+                    }
                 }
             }
         });
@@ -516,6 +669,7 @@ pub(super) fn bind_entries(
         let state = state.clone();
         ui.on_close_details(move || {
             if let Some(ui) = weak.upgrade() {
+                clear_totp_runtime(&ui, &mut state.borrow_mut());
                 clear_details(&ui);
                 state.borrow_mut().details_id = None;
                 ui.set_status("".into());
@@ -557,6 +711,7 @@ pub(super) fn bind_entries(
                 ui.invoke_focus_search();
                 return;
             }
+            clear_totp_runtime(&ui, &mut state);
             clear_details(&ui);
             state.details_id = None;
             state.clock.touch();

@@ -19,8 +19,8 @@ use windows_password_manager::{
 };
 
 use super::state::{
-    State, cancel, cancel_auth, clear_backup_list, clear_details, clear_maintenance, refresh,
-    selected_id, show_window, state_index, window_id,
+    State, cancel, cancel_auth, clear_backup_list, clear_details, clear_maintenance,
+    clear_totp_runtime, refresh, selected_id, show_window, state_index, window_id,
 };
 use super::{AppWindow, TargetDetail};
 
@@ -57,6 +57,7 @@ pub(super) fn show_panel(
             ui.set_settings_open(true);
         }
         ui.set_about_open(false);
+        clear_totp_runtime(ui, &mut state);
         clear_details(ui);
         state.details_id = None;
     }

@@ -1,5 +1,5 @@
 import { ScrollView, CheckBox } from "std-widgets.slint";
-import { Theme, GlassBackdrop, SectionCard, ListCaption, KeyHint, SensitiveBadge, PinBadge, MatchBadge, StatusBanner, Button, BrandMark, ListEmpty, SearchField, FilterComboBox } from "../components.slint";
+import { Theme, GlassBackdrop, SectionCard, ListCaption, KeyHint, SensitiveBadge, PinBadge, MatchBadge, TotpBadge, StatusBanner, Button, BrandMark, ListEmpty, SearchField, FilterComboBox } from "../components.slint";
 import { FillAction, EntryRow, TargetDetail } from "../types.slint";
 
 export component AccountsPage inherits GlassBackdrop {
@@ -215,7 +215,14 @@ export component AccountsPage inherits GlassBackdrop {
                             return accept;
                         }
                         if (event.text == Key.Return) {
+                            if (search.composing) { return reject; }
                             if (event.modifiers.alt && !root.compact && !root.account-batch) { root.view-entry(); return accept; }
+                            if (event.modifiers.alt && root.compact && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.meta) {
+                                if (!event.repeat && root.can-fill && !root.busy && !root.ui-blocked) {
+                                    root.fill(FillAction.totp);
+                                }
+                                return accept;
+                            }
                             if (event.modifiers.alt || event.modifiers.meta) { return accept; }
                             root.next-action = event.modifiers.control ? FillAction.username : event.modifiers.shift ? FillAction.both : FillAction.password;
                         }
@@ -357,7 +364,7 @@ export component AccountsPage inherits GlassBackdrop {
                             border-width: root.compact ? 1px : self.marked ? 1px : 0px;
                             border-color: self.marked ? Theme.selection-line : root.compact ? root.quick-fill-line : Theme.glass-line-subtle;
                             accessible-role: button;
-                            accessible-label: (index == root.selected ? "已选择，" : "") + self.accessible-title + "，" + (root.compact ? entry.hint : entry.username + "，" + entry.detail) + (entry.pinned ? "，已置顶" : "");
+                            accessible-label: (index == root.selected ? "已选择，" : "") + self.accessible-title + "，" + (root.compact ? entry.hint : entry.username + "，" + entry.detail) + (entry.pinned ? "，已置顶" : "") + (entry.has-totp ? "，已启用两步验证" : "");
                             accessible-action-default => { if (!root.delete-confirm) { root.selected = index; } }
                             if !root.compact && !self.marked: Rectangle { x: 10px; y: parent.height - 1px; width: max(0px, parent.width - 20px); height: 1px; background: Theme.glass-line-subtle; }
                             if self.marked: Rectangle { x: 0px; y: 8px; width: 3px; height: parent.height - 16px; border-radius: 2px; background: Theme.brand; }
@@ -398,6 +405,7 @@ export component AccountsPage inherits GlassBackdrop {
                                     if root.query == "": Text { accessible-label: accessible-title; text: entry.title; color: Theme.ink; font-size: 14px; font-weight: 600; min-width: 0px; overflow: elide; }
                                     if root.query != "": StyledText { accessible-role: text; accessible-label: accessible-title; text: entry.title-rich; default-color: Theme.ink; default-font-size: 14px; min-width: 0px; max-lines: 1; }
                                     if entry.pinned: PinBadge { y: (parent.height - self.height) / 2; }
+                                    if entry.has-totp: TotpBadge { y: (parent.height - self.height) / 2; }
                                     if root.compact && entry.title-matched && !entry.pinned: MatchBadge { y: (parent.height - self.height) / 2; }
                                 }
                                 StyledText { accessible-role: text; accessible-label: root.compact ? entry.hint : entry.username; text: root.compact ? entry.hint-rich : entry.user-rich; default-color: root.has-wallpaper || root.compact ? Theme.ink.with-alpha(0.84) : Theme.text; default-font-size: 12px; min-width: 0px; max-lines: 1; }
@@ -488,11 +496,12 @@ export component AccountsPage inherits GlassBackdrop {
             }
             HorizontalLayout {
                 height: 30px; y: (parent.height - self.height) / 2;
-                padding-left: 10px; padding-right: 10px; spacing: 14px;
+                padding-left: 10px; padding-right: 10px; spacing: 10px;
                 alignment: start;
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Enter"; action: "密码"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Enter"; action: "用户名"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Shift+Enter"; action: "连填"; action-color: root.list-label-color; }
+                KeyHint { y: (parent.height - self.height) / 2; keys: "Alt+Enter"; action: "验证码"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Shift+M"; action: "管理"; action-color: root.list-label-color; }
             }
         }

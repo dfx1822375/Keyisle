@@ -118,6 +118,10 @@ pub(super) fn clear_totp_runtime(ui: &AppWindow, state: &mut State) {
     ui.set_edit_totp_remaining(0);
     ui.set_edit_totp_period(30);
     ui.set_edit_totp_error("".into());
+    ui.set_details_totp_code("".into());
+    ui.set_details_totp_remaining(0);
+    ui.set_details_totp_period(30);
+    ui.set_details_totp_revealed(false);
 }
 
 pub(super) fn clear_editor(ui: &AppWindow) {
@@ -150,6 +154,11 @@ pub(super) fn clear_details(ui: &AppWindow) {
     ui.set_details_sensitive(false);
     ui.set_details_user("".into());
     ui.set_details_has_password(false);
+    ui.set_details_totp_digits(0);
+    ui.set_details_totp_revealed(false);
+    ui.set_details_totp_code("".into());
+    ui.set_details_totp_remaining(0);
+    ui.set_details_totp_period(30);
     ui.set_details_category("".into());
     ui.set_details_tags("".into());
     ui.set_details_url("".into());
@@ -440,6 +449,7 @@ pub(super) fn refresh(ui: &AppWindow, state: &mut State) {
             username: username.as_str().into(),
             sensitive: record.sensitive,
             pinned: record.pinned,
+            has_totp: record.totp_digits.is_some(),
             initial: initial.into(),
             title_matched: title_score > 0 && !record.pinned,
             checked: state.account_checks.contains(&record.id),

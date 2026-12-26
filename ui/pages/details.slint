@@ -8,6 +8,11 @@ export component DetailsPage inherits GlassBackdrop {
     in property <bool> details-sensitive;
     in property <string> details-user;
     in property <bool> details-has-password;
+    in property <int> details-totp-digits;
+    in property <bool> details-totp-revealed;
+    in property <string> details-totp-code;
+    in property <int> details-totp-remaining;
+    in property <int> details-totp-period;
     in property <string> details-category;
     in property <string> details-tags;
     in property <string> details-url;
@@ -19,6 +24,8 @@ export component DetailsPage inherits GlassBackdrop {
     callback copy-details-password();
     callback copy-details-user();
     callback reveal-details-password(bool);
+    callback reveal-details-totp(bool);
+    callback copy-details-totp();
     callback open-entry-url();
     callback edit-entry();
     callback close-details();
@@ -79,6 +86,71 @@ export component DetailsPage inherits GlassBackdrop {
                                     toggle-reveal(reveal) => { root.reveal-details-password(reveal); }
                                 }
                                 Button { icon: @image-url("../../assets/icons/copy.svg"); text: "复制密码"; label-padding: 10px; enabled: root.details-has-password && !root.ui-blocked; clicked => { root.copy-details-password(); } }
+                            }
+                            if root.details-totp-digits > 0: Text { text: "两步验证码（2FA）"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            if root.details-totp-digits > 0: HorizontalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: Theme.control-height;
+                                    border-radius: Theme.control-radius;
+                                    border-width: 1px;
+                                    border-color: Theme.glass-control-line;
+                                    background: Theme.glass-input;
+                                    accessible-role: none;
+                                    HorizontalLayout {
+                                        padding-left: 10px; padding-right: 10px; spacing: 8px;
+                                        Text {
+                                            text: root.details-totp-revealed && root.details-totp-code != ""
+                                                ? root.details-totp-code
+                                                : root.details-totp-digits == 8 ? "•••• ••••" : "••• •••";
+                                            font-family: "Consolas";
+                                            font-size: 15px;
+                                            font-weight: 700;
+                                            color: root.details-totp-revealed ? Theme.brand : Theme.muted;
+                                            vertical-alignment: center;
+                                            accessible-role: none;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; accessible-role: none; }
+                                        if root.details-totp-revealed && root.details-totp-code != "": Text {
+                                            text: root.details-totp-remaining + "s";
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: root.details-totp-remaining <= 5 ? Theme.warning : Theme.muted;
+                                            vertical-alignment: center;
+                                            accessible-role: none;
+                                        }
+                                    }
+                                    if root.details-totp-revealed && root.details-totp-code != "": Rectangle {
+                                        x: 8px; y: parent.height - 3px;
+                                        width: max(0px, parent.width - 16px); height: 2px;
+                                        border-radius: 1px;
+                                        background: Theme.glass-line-subtle;
+                                        accessible-role: none;
+                                        Rectangle {
+                                            x: 0px; y: 0px; height: parent.height; border-radius: 1px;
+                                            width: parent.width * clamp(root.details-totp-remaining / max(1, root.details-totp-period), 0, 1);
+                                            background: root.details-totp-remaining <= 5 ? Theme.warning : Theme.brand;
+                                            accessible-role: none;
+                                        }
+                                    }
+                                }
+                                Button {
+                                    icon: root.details-totp-revealed ? @image-url("../../assets/icons/eye-off.svg") : @image-url("../../assets/icons/eye.svg");
+                                    text: root.details-totp-revealed ? "隐藏" : "显示";
+                                    label-padding: 10px;
+                                    accessible-label: root.details-totp-revealed ? "隐藏两步验证码" : "显示两步验证码";
+                                    enabled: !root.ui-blocked;
+                                    clicked => { root.reveal-details-totp(!root.details-totp-revealed); }
+                                }
+                                Button {
+                                    icon: @image-url("../../assets/icons/copy.svg");
+                                    text: "复制验证码";
+                                    label-padding: 10px;
+                                    accessible-label: "复制两步验证码";
+                                    enabled: !root.ui-blocked;
+                                    clicked => { root.copy-details-totp(); }
+                                }
                             }
                         }
                     }

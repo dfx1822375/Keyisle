@@ -383,7 +383,14 @@ export component AppWindow inherits Window {
     in-out property <string> details-user;
     in-out property <string> details-password;
     in property <bool> details-has-password;
+    in property <int> details-totp-digits;
+    in property <bool> details-totp-revealed;
+    in property <string> details-totp-code;
+    in property <int> details-totp-remaining;
+    in property <int> details-totp-period: 30;
     callback reveal-details-password(bool);
+    callback reveal-details-totp(bool);
+    callback copy-details-totp();
     pure callback master-strength-hint(string) -> StrengthHint;
     in-out property <string> details-category;
     in-out property <string> details-tags;
@@ -875,6 +882,11 @@ export component AppWindow inherits Window {
         details-user: root.details-user;
         details-password <=> root.details-password;
         details-has-password: root.details-has-password;
+        details-totp-digits: root.details-totp-digits;
+        details-totp-revealed: root.details-totp-revealed;
+        details-totp-code: root.details-totp-code;
+        details-totp-remaining: root.details-totp-remaining;
+        details-totp-period: root.details-totp-period;
         details-category: root.details-category;
         details-tags: root.details-tags;
         details-url: root.details-url;
@@ -885,6 +897,8 @@ export component AppWindow inherits Window {
         copy-details-password => { root.copy-details-password(); }
         copy-details-user => { root.copy-details-user(); }
         reveal-details-password(r) => { root.reveal-details-password(r); }
+        reveal-details-totp(r) => { root.reveal-details-totp(r); }
+        copy-details-totp => { root.copy-details-totp(); }
         open-entry-url => { root.open-entry-url(); }
         edit-entry => { root.edit-entry(); }
         close-details => { root.close-details(); }

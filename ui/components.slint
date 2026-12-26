@@ -399,6 +399,24 @@ export component MatchBadge inherits Rectangle {
     }
 }
 
+export component TotpBadge inherits Rectangle {
+    width: 34px;
+    height: 20px;
+    horizontal-stretch: 0;
+    border-radius: 10px;
+    background: Theme.brand.with-alpha(Theme.dark ? 0.22 : 0.14);
+    accessible-role: none;
+    Text {
+        text: "2FA";
+        font-size: 10.5px;
+        font-weight: 700;
+        color: Theme.icon-brand;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
 export component StatusBanner inherits Rectangle {
     in property <string> text;
     in property <bool> success;
@@ -621,6 +639,7 @@ export component SearchField inherits Rectangle {
     callback accepted();
     callback key-pressed(KeyEvent) -> EventResult;
     private property <bool> custom-mode: root.fill-alpha < 1 || root.glass;
+    out property <bool> composing: root.custom-mode ? photo-input.preedit-text != "" : false;
     public function focus-input() {
         if (root.custom-mode) { photo-input.focus(); }
         else { native-input.focus(); }
