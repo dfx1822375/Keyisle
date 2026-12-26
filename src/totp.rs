@@ -62,6 +62,13 @@ impl TotpAlgorithm {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TotpMeta {
+    pub algorithm: TotpAlgorithm,
+    pub digits: u8,
+    pub period: u32,
+}
+
 /// Validated, normalized TOTP configuration.
 /// Intentionally omits `Debug` and `Clone` to avoid accidental secret leakage or needless copies.
 pub struct TotpConfig {
@@ -148,6 +155,14 @@ impl TotpConfig {
         self.period
     }
 
+    pub const fn meta(&self) -> TotpMeta {
+        TotpMeta {
+            algorithm: self.algorithm,
+            digits: self.digits,
+            period: self.period,
+        }
+    }
+
     pub fn same_as(&self, other: &Self) -> bool {
         self.secret.as_str() == other.secret.as_str()
             && self.algorithm == other.algorithm
@@ -221,47 +236,65 @@ pub fn generate_now(config: &TotpConfig) -> Result<TotpCode, String> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RolloverState {
+    pub initial_step: u64,
+    pub meta: TotpMeta,
+    pub data_revision: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RolloverDecision {
     SendNow,
-    Wait { initial_step: u64, period: u32 },
+    Wait(RolloverState),
     Cancel(&'static str),
 }
 
 pub const MAX_ROLLOVER_WAIT: Duration = Duration::from_secs(2);
+pub const MAX_PENDING_FILL_AGE: Duration = Duration::from_secs(10);
 
-/// Decides whether a TOTP Quick Fill send should proceed immediately, wait for the next time
-/// step (when <= 1s remains), or cancel on timeout, sleep/resume, backward clock jump, or config change.
+/// Decides whether a TOTP Quick Fill send should proceed immediately, wait for the exact adjacent
+/// next time step (when <= 1s remains), or cancel on lock, stale request, timeout, sleep/resume,
+/// backward/forward clock jump, data revision change, or TOTP parameter change.
 pub fn decide_totp_rollover(
-    wait_state: Option<(u64, u32, Duration)>,
+    wait_state: Option<(RolloverState, Duration)>,
     step: u64,
     remaining: u32,
-    period: u32,
+    meta: TotpMeta,
+    data_revision: u64,
+    pending_age: Duration,
+    locked: bool,
 ) -> RolloverDecision {
+    if locked {
+        return RolloverDecision::Cancel("密码库已锁定，已取消两步验证码填充。");
+    }
+    if pending_age > MAX_PENDING_FILL_AGE {
+        return RolloverDecision::Cancel("填充请求已超时，已取消两步验证码填充。");
+    }
     match wait_state {
         None => {
             if remaining <= 1 {
-                RolloverDecision::Wait {
+                RolloverDecision::Wait(RolloverState {
                     initial_step: step,
-                    period,
-                }
+                    meta,
+                    data_revision,
+                })
             } else {
                 RolloverDecision::SendNow
             }
         }
-        Some((initial_step, initial_period, waited)) => {
-            if period != initial_period {
+        Some((initial, waited)) => {
+            if initial.data_revision != data_revision || initial.meta != meta {
                 RolloverDecision::Cancel("两步验证配置已变化，已取消填充。")
             } else if waited > MAX_ROLLOVER_WAIT {
                 RolloverDecision::Cancel("等待下一周期两步验证码超时，已取消填充。")
-            } else if step < initial_step {
+            } else if step < initial.initial_step {
                 RolloverDecision::Cancel("检测到系统时间回跳，已取消两步验证码填充。")
-            } else if step > initial_step {
+            } else if step == initial.initial_step + 1 {
                 RolloverDecision::SendNow
+            } else if step > initial.initial_step + 1 {
+                RolloverDecision::Cancel("检测到系统时间异常跳变，已取消两步验证码填充。")
             } else {
-                RolloverDecision::Wait {
-                    initial_step,
-                    period: initial_period,
-                }
+                RolloverDecision::Wait(initial)
             }
         }
     }
@@ -720,38 +753,161 @@ mod tests {
 
     #[test]
     fn rollover_decision_waits_for_next_step_and_cancels_on_timeout_or_clock_jump() {
+        let sha1_6_30 = TotpMeta {
+            algorithm: TotpAlgorithm::Sha1,
+            digits: 6,
+            period: 30,
+        };
+        let sha256_6_30 = TotpMeta {
+            algorithm: TotpAlgorithm::Sha256,
+            digits: 6,
+            period: 30,
+        };
+        let sha1_8_30 = TotpMeta {
+            algorithm: TotpAlgorithm::Sha1,
+            digits: 8,
+            period: 30,
+        };
+        let sha1_6_60 = TotpMeta {
+            algorithm: TotpAlgorithm::Sha1,
+            digits: 6,
+            period: 60,
+        };
+        let initial = RolloverState {
+            initial_step: 100,
+            meta: sha1_6_30,
+            data_revision: 7,
+        };
+        let fresh_age = Duration::from_millis(500);
+
+        // Normal send when >1s remains
         assert_eq!(
-            decide_totp_rollover(None, 100, 2, 30),
+            decide_totp_rollover(None, 100, 2, sha1_6_30, 7, fresh_age, false),
             RolloverDecision::SendNow
         );
+        // Enters wait when <=1s remains
         assert_eq!(
-            decide_totp_rollover(None, 100, 1, 30),
-            RolloverDecision::Wait {
-                initial_step: 100,
-                period: 30
-            }
+            decide_totp_rollover(None, 100, 1, sha1_6_30, 7, fresh_age, false),
+            RolloverDecision::Wait(initial)
         );
+        // Continues waiting on same step within 2s
         assert_eq!(
-            decide_totp_rollover(Some((100, 30, Duration::from_millis(800))), 100, 1, 30),
-            RolloverDecision::Wait {
-                initial_step: 100,
-                period: 30
-            }
+            decide_totp_rollover(
+                Some((initial, Duration::from_millis(800))),
+                100,
+                1,
+                sha1_6_30,
+                7,
+                fresh_age,
+                false
+            ),
+            RolloverDecision::Wait(initial)
         );
+        // Sends on exact adjacent step (+1) within 2s
         assert_eq!(
-            decide_totp_rollover(Some((100, 30, Duration::from_millis(1200))), 101, 30, 30),
+            decide_totp_rollover(
+                Some((initial, Duration::from_millis(1200))),
+                101,
+                30,
+                sha1_6_30,
+                7,
+                fresh_age,
+                false
+            ),
             RolloverDecision::SendNow
         );
+        // Cancels on backward clock jump
         assert!(matches!(
-            decide_totp_rollover(Some((100, 30, Duration::from_millis(500))), 99, 25, 30),
+            decide_totp_rollover(
+                Some((initial, Duration::from_millis(500))),
+                99,
+                25,
+                sha1_6_30,
+                7,
+                fresh_age,
+                false
+            ),
             RolloverDecision::Cancel(_)
         ));
+        // Cancels on abnormal forward clock jumps (100 -> 102, 100 -> 500)
+        for jumped_step in [102, 500] {
+            assert!(matches!(
+                decide_totp_rollover(
+                    Some((initial, Duration::from_millis(500))),
+                    jumped_step,
+                    30,
+                    sha1_6_30,
+                    7,
+                    fresh_age,
+                    false
+                ),
+                RolloverDecision::Cancel(_)
+            ));
+        }
+        // Cancels on >2s rollover wait timeout
         assert!(matches!(
-            decide_totp_rollover(Some((100, 30, Duration::from_millis(2001))), 101, 30, 30),
+            decide_totp_rollover(
+                Some((initial, Duration::from_millis(2001))),
+                101,
+                30,
+                sha1_6_30,
+                7,
+                fresh_age,
+                false
+            ),
             RolloverDecision::Cancel(_)
         ));
+        // Cancels on same-period secret swap (data_revision changed), algorithm/digits/period change
         assert!(matches!(
-            decide_totp_rollover(Some((100, 30, Duration::from_millis(200))), 101, 60, 60),
+            decide_totp_rollover(
+                Some((initial, Duration::from_millis(200))),
+                101,
+                30,
+                sha1_6_30,
+                8,
+                fresh_age,
+                false
+            ),
+            RolloverDecision::Cancel(_)
+        ));
+        for changed_meta in [sha256_6_30, sha1_8_30, sha1_6_60] {
+            assert!(matches!(
+                decide_totp_rollover(
+                    Some((initial, Duration::from_millis(200))),
+                    101,
+                    changed_meta.period,
+                    changed_meta,
+                    7,
+                    fresh_age,
+                    false
+                ),
+                RolloverDecision::Cancel(_)
+            ));
+        }
+        // Cancels on stale pending age (long pause/sleep after authorization)
+        assert!(matches!(
+            decide_totp_rollover(
+                None,
+                100,
+                15,
+                sha1_6_30,
+                7,
+                Duration::from_secs(11),
+                false
+            ),
+            RolloverDecision::Cancel(_)
+        ));
+        // Cancels immediately if lock signal arrived right before send
+        assert!(matches!(
+            decide_totp_rollover(
+                Some((initial, Duration::from_millis(300))),
+                101,
+                30,
+                sha1_6_30,
+                7,
+                fresh_age,
+                true
+            ),
             RolloverDecision::Cancel(_)
         ));
     }

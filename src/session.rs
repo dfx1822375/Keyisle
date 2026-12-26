@@ -48,6 +48,7 @@ pub struct Session {
     pub path: PathBuf,
     pub root: PathBuf,
     pub generation: u64,
+    pub data_revision: u64,
     pub working: bool,
     pub auth_owner: Option<usize>,
     pub notice: Option<String>,
@@ -87,6 +88,7 @@ impl Session {
             path,
             root,
             generation: 0,
+            data_revision: 0,
             working: false,
             auth_owner: None,
             notice: None,
@@ -105,12 +107,14 @@ impl Session {
             .and_then(|_| fs::rename(&temporary, self.root.join("last-vault.txt")))
             .map_err(|_| "无法保存密码库路径设置，文件仍保留在显示的路径。")?;
         self.cache = None;
+        self.data_revision = self.data_revision.wrapping_add(1);
         self.vault = Some(vault);
         Ok(())
     }
 
     pub fn invalidate_cache(&mut self) {
         self.cache = None;
+        self.data_revision = self.data_revision.wrapping_add(1);
     }
 
     pub fn ensure_cache(&mut self) -> Result<Option<&VaultCache>, String> {
@@ -129,6 +133,7 @@ impl Session {
 
     pub fn lock(&mut self) {
         self.generation = self.generation.wrapping_add(1);
+        self.data_revision = self.data_revision.wrapping_add(1);
         self.vault = None;
         self.vault_busy = false;
         self.cache = None;

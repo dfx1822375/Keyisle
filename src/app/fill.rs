@@ -236,7 +236,10 @@ pub(super) fn bind_fill(
                 return;
             }
             current.clock.touch();
-            let generation = current.session.borrow().generation;
+            let (generation, data_revision) = {
+                let s = current.session.borrow();
+                (s.generation, s.data_revision)
+            };
             let (inputs, password) = if mode == FillMode::Totp {
                 if lock_signal.load(Ordering::SeqCst) {
                     return;
@@ -289,6 +292,7 @@ pub(super) fn bind_fill(
                 target,
                 mode,
                 generation,
+                data_revision,
                 inputs,
                 password,
                 tab_sent: None,
@@ -315,10 +319,11 @@ pub(super) fn bind_fill(
                 let mut state = state.borrow_mut();
                 let invalid_session = lock_signal.load(Ordering::SeqCst)
                     || session.borrow().vault.is_none()
-                    || state
-                        .pending
-                        .as_ref()
-                        .is_some_and(|pending| pending.generation != session.borrow().generation);
+                    || state.pending.as_ref().is_some_and(|pending| {
+                        let s = session.borrow();
+                        pending.generation != s.generation
+                            || pending.data_revision != s.data_revision
+                    });
                 if invalid_session {
                     state.pending = None;
                     state.target = None;
@@ -332,12 +337,20 @@ pub(super) fn bind_fill(
                 let Some(pending) = state.pending.as_mut() else {
                     return;
                 };
-                let outcome = if let Some(tab_sent) = pending.tab_sent {
+                let outcome = if pending.started.elapsed() > totp::MAX_PENDING_FILL_AGE {
+                    Some(Err("填充请求已超时，已取消填充。".into()))
+                } else if let Some(tab_sent) = pending.tab_sent {
                     match pending.target.verify_foreground() {
                         Err(error) => Some(Err(error)),
                         Ok(()) if tab_sent.elapsed() < Duration::from_millis(400) => None,
                         Ok(()) => match pending.target.after_tab() {
-                            Ok(Some(target)) => Some(target.fill(&pending.password)),
+                            Ok(Some(target)) => {
+                                if lock_signal.load(Ordering::SeqCst) {
+                                    Some(Err("密码库已锁定，已取消填充。".into()))
+                                } else {
+                                    Some(target.fill(&pending.password))
+                                }
+                            }
                             Ok(None) if tab_sent.elapsed() < Duration::from_millis(1500) => None,
                             Ok(None) => Some(Err(
                                 "Tab 未及时切换到下一输入框，已取消密码填充。请点击密码框后单独填入。"
@@ -363,27 +376,30 @@ pub(super) fn bind_fill(
                                 let config = vault
                                     .totp(pending.record)?
                                     .ok_or_else(|| "该账号未配置两步验证，已取消填充。".to_string())?;
-                                totp::generate_now(&config)
+                                let meta = config.meta();
+                                let rev = session.data_revision;
+                                let code = totp::generate_now(&config)?;
+                                Ok::<_, String>((code, meta, rev))
                             })();
                             match generated {
                                 Err(error) => Some(Err(error)),
-                                Ok(code) => {
+                                Ok((code, meta, rev)) => {
                                     let wait_state = pending
                                         .rollover_wait
-                                        .map(|(step, period, at)| (step, period, at.elapsed()));
+                                        .map(|(st, at)| (st, at.elapsed()));
                                     match totp::decide_totp_rollover(
                                         wait_state,
                                         code.step(),
                                         code.remaining(),
-                                        code.period(),
+                                        meta,
+                                        rev,
+                                        pending.started.elapsed(),
+                                        lock_signal.load(Ordering::SeqCst),
                                     ) {
-                                        RolloverDecision::Wait {
-                                            initial_step,
-                                            period,
-                                        } => {
+                                        RolloverDecision::Wait(next_state) => {
                                             if pending.rollover_wait.is_none() {
                                                 pending.rollover_wait =
-                                                    Some((initial_step, period, Instant::now()));
+                                                    Some((next_state, Instant::now()));
                                             }
                                             None
                                         }
@@ -391,15 +407,21 @@ pub(super) fn bind_fill(
                                             Some(Err(message.to_string()))
                                         }
                                         RolloverDecision::SendNow => {
-                                            match totp_input_units(code.code()) {
-                                                Ok(units) => Some(pending.target.fill(&units)),
-                                                Err(error) => Some(Err(error.to_string())),
+                                            if lock_signal.load(Ordering::SeqCst) {
+                                                Some(Err("密码库已锁定，已取消两步验证码填充。".into()))
+                                            } else {
+                                                match totp_input_units(code.code()) {
+                                                    Ok(units) => Some(pending.target.fill(&units)),
+                                                    Err(error) => Some(Err(error.to_string())),
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    } else if lock_signal.load(Ordering::SeqCst) {
+                        Some(Err("密码库已锁定，已取消填充。".into()))
                     } else {
                         match pending.target.fill(&pending.inputs) {
                             Ok(()) if !pending.password.is_empty() => {
