@@ -1,0 +1,355 @@
+import { LineEdit, CheckBox, Slider } from "std-widgets.slint";
+import { Theme, GlassBackdrop, SectionCard, PageHeading, ListCaption, StatusBanner, SegmentedTab, Button, ThemeSwatch, FormScrollView, GlassComboBox } from "../components.slint";
+
+export component SettingsPage inherits GlassBackdrop {
+    in property <int> focus-request;
+    changed focus-request => { if (self.visible) { appearance-input.focus(); } }
+    in property <int> top-request;
+    in property <bool> ui-blocked;
+    in property <image> wallpaper-preview;
+    in property <bool> wallpaper-loading;
+    in property <bool> wallpaper-importing;
+    in property <float> wallpaper-max-transparency;
+    in property <color> wallpaper-preview-canvas;
+    in property <color> wallpaper-preview-surface;
+    in property <color> wallpaper-preview-line;
+    in property <color> wallpaper-preview-ink;
+    in property <float> wallpaper-preview-amount;
+    in property <bool> recording-shortcut;
+    in property <bool> settings-dirty;
+    in property <bool> update-available;
+    in property <string> update-version;
+    in property <bool> update-checking;
+    in property <bool> update-downloading;
+    in property <bool> update-installing;
+    in property <string> update-status;
+    in property <string> update-error;
+    in property <string> status;
+    in property <bool> status-success;
+
+    in-out property <int> appearance-choice;
+    in-out property <int> theme-choice;
+    in-out property <float> wallpaper-transparency-choice;
+    in-out property <string> shortcut-input;
+    in-out property <int> timeout-index;
+    in-out property <int> idle-source-index;
+    in-out property <bool> screen-protection-choice;
+    in-out property <bool> lock-on-system-events-choice;
+    in-out property <bool> session-fill-choice;
+    in-out property <bool> stay-unlocked-choice;
+    in-out property <string> backup-directory-choice;
+    in-out property <bool> start-at-logon;
+    in-out property <bool> start-in-tray;
+    in-out property <bool> auto-update-choice;
+
+    callback activity();
+    callback remove-wallpaper();
+    callback choose-wallpaper();
+    callback cancel-recording();
+    callback start-recording();
+    callback choose-backup-directory();
+    callback open-maintenance();
+    callback open-backups();
+    callback open-reset();
+    callback open-about();
+    callback check-update();
+    callback close-settings();
+    callback save-settings();
+
+    property <length> scroll-limit: max(0px, settings-view.content-height - settings-view.visible-height);
+    property <length> scroll-offset: -settings-view.content-y;
+    property <int> jumped-section: -1;
+    property <length> jump-offset;
+    property <int> active-section:
+        self.jumped-section >= 0 && abs(self.scroll-offset - self.jump-offset) < 1px ? self.jumped-section
+        : (self.scroll-limit > 0px && self.scroll-offset >= self.scroll-limit - 1px) || self.scroll-offset >= startup-panel.y - 1px ? 4
+        : self.scroll-offset >= backup-panel.y - 1px ? 3
+        : self.scroll-offset >= security-panel.y - 1px ? 2
+        : self.scroll-offset >= shortcut-panel.y - 1px ? 1 : 0;
+    changed top-request => { self.jumped-section = -1; settings-view.content-y = 0px; }
+    function jump-to-setting(section: int) {
+        let y = section == 4 ? startup-panel.y
+            : section == 3 ? backup-panel.y
+            : section == 2 ? security-panel.y
+            : section == 1 ? shortcut-panel.y : appearance-panel.y;
+        self.jumped-section = section;
+        self.jump-offset = clamp(y, 0px, self.scroll-limit);
+        settings-view.content-y = -self.jump-offset;
+        root.activity();
+    }
+    VerticalLayout {
+        padding: 16px; spacing: 10px;
+        PageHeading {
+            padding-right: 116px;
+            icon: @image-url("../../assets/icons/settings.svg");
+            title: "设置";
+            description: "调整 Keyisle 在此电脑上的使用方式。";
+        }
+        SectionCard {
+            specular: false;
+            background: Theme.glass-track; border-color: Theme.glass-line; height: 42px; border-radius: 11px;
+            HorizontalLayout {
+                padding: 4px; spacing: 4px;
+                for label[index] in ["外观", "快捷填充", "安全", "备份与维护", "启动与更新"]: SegmentedTab {
+                    width: (parent.width - 24px) / 5; height: 34px;
+                    text: label;
+                    selected: root.active-section == index;
+                    clicked => { root.jump-to-setting(index); }
+                }
+            }
+        }
+        settings-view := FormScrollView {
+            vertical-stretch: 1; content-width: self.visible-width;
+            changed content-y => {
+                if (abs(root.scroll-offset - root.jump-offset) >= 1px) { root.jumped-section = -1; }
+            }
+            VerticalLayout {
+                spacing: 9px;
+                padding-right: settings-view.scrollbar-gutter;
+                appearance-panel := SectionCard {
+                    VerticalLayout {
+                        padding: 12px; spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 4px;
+                                Text { text: "外观模式"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                                appearance-input := GlassComboBox { height: Theme.control-height; model: ["跟随系统 · 默认", "浅色", "深色"]; label: "外观模式"; current-index <=> root.appearance-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 4px;
+                                Text { text: "外观配色"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                                GlassComboBox { height: Theme.control-height; model: ["青绿", "经典蓝", "柔和紫", "石墨灰", "极光青紫 · 默认", "暮光绯橙 · 调色", "森屿翠金 · 调色", "流金琥珀 · 调色"]; label: "外观配色"; current-index <=> root.theme-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                ThemeSwatch { horizontal-stretch: 1; label: "青绿"; primary-tone: #147d79; secondary-tone: #38bdf8; selected: root.theme-choice == 0; enabled: !root.ui-blocked; clicked => { root.theme-choice = 0; root.activity(); } }
+                                ThemeSwatch { horizontal-stretch: 1; label: "经典蓝"; primary-tone: #2563eb; secondary-tone: #38bdf8; selected: root.theme-choice == 1; enabled: !root.ui-blocked; clicked => { root.theme-choice = 1; root.activity(); } }
+                                ThemeSwatch { horizontal-stretch: 1; label: "柔和紫"; primary-tone: #7c3aed; secondary-tone: #e879f9; selected: root.theme-choice == 2; enabled: !root.ui-blocked; clicked => { root.theme-choice = 2; root.activity(); } }
+                                ThemeSwatch { horizontal-stretch: 1; label: "石墨灰"; primary-tone: #475569; secondary-tone: #cbd5e1; selected: root.theme-choice == 3; enabled: !root.ui-blocked; clicked => { root.theme-choice = 3; root.activity(); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                ThemeSwatch { horizontal-stretch: 1; label: "极光青紫"; primary-tone: #06b6d4; secondary-tone: #8b5cf6; selected: root.theme-choice == 4; enabled: !root.ui-blocked; clicked => { root.theme-choice = 4; root.activity(); } }
+                                ThemeSwatch { horizontal-stretch: 1; label: "暮光绯橙"; primary-tone: #e11d48; secondary-tone: #f59e0b; selected: root.theme-choice == 5; enabled: !root.ui-blocked; clicked => { root.theme-choice = 5; root.activity(); } }
+                                ThemeSwatch { horizontal-stretch: 1; label: "森屿翠金"; primary-tone: #15803d; secondary-tone: #eab308; selected: root.theme-choice == 6; enabled: !root.ui-blocked; clicked => { root.theme-choice = 6; root.activity(); } }
+                                ThemeSwatch { horizontal-stretch: 1; label: "流金琥珀"; primary-tone: #b45309; secondary-tone: #fb7185; selected: root.theme-choice == 7; enabled: !root.ui-blocked; clicked => { root.theme-choice = 7; root.activity(); } }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.glass-line-subtle; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: "窗口背景"; font-size: 13px; font-weight: 600; color: Theme.ink; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            if root.wallpaper-loading || root.wallpaper-importing: Text {
+                                text: root.wallpaper-importing ? "正在处理图片…" : "正在读取背景…";
+                                font-size: 12px; color: Theme.text; vertical-alignment: center;
+                            }
+                            if root.wallpaper-preview.width > 0: Button {
+                                text: "移除图片"; subtle: true; enabled: !root.ui-blocked && !root.wallpaper-importing;
+                                clicked => { root.remove-wallpaper(); }
+                            }
+                            Button {
+                                text: "选择背景图片"; enabled: !root.ui-blocked && !root.wallpaper-loading && !root.wallpaper-importing;
+                                clicked => { root.choose-wallpaper(); }
+                            }
+                        }
+                        if root.wallpaper-preview.width > 0: HorizontalLayout {
+                            spacing: 14px;
+                            SectionCard {
+                                width: 184px; height: 94px;
+                                background: root.wallpaper-preview-canvas; clip: true;
+                                Image {
+                                    x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
+                                    source: root.wallpaper-preview; image-fit: cover;
+                                    accessible-role: none;
+                                }
+                                Rectangle {
+                                    x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
+                                    background: root.wallpaper-preview-canvas.with-alpha(1 - root.wallpaper-preview-amount);
+                                    accessible-role: none;
+                                }
+                                // Miniature UI layer preview matching real control and list text alphas.
+                                Rectangle {
+                                    x: 12px; y: 12px; width: 160px; height: 18px;
+                                    border-radius: 5px; border-width: 1px; border-color: root.wallpaper-preview-line;
+                                    background: root.wallpaper-preview-surface.with-alpha(1 - root.wallpaper-preview-amount * 0.52);
+                                    accessible-role: none;
+                                    Rectangle { x: 6px; y: 7px; width: 52px; height: 4px; border-radius: 2px; background: root.wallpaper-preview-ink.with-alpha(0.45); accessible-role: none; }
+                                }
+                                Rectangle {
+                                    x: 12px; y: 36px; width: 160px; height: 22px;
+                                    border-radius: 6px; border-width: 1px; border-color: root.wallpaper-preview-line;
+                                    background: root.wallpaper-preview-surface.with-alpha(1 - root.wallpaper-preview-amount * 0.40);
+                                    accessible-role: none;
+                                    Rectangle { x: 1px; y: 4px; width: 2.5px; height: 14px; border-radius: 1px; background: Theme.brand; accessible-role: none; }
+                                    Rectangle { x: 9px; y: 6px; width: 64px; height: 4px; border-radius: 2px; background: root.wallpaper-preview-ink.with-alpha(0.8); accessible-role: none; }
+                                    Rectangle { x: 9px; y: 13px; width: 42px; height: 3px; border-radius: 1.5px; background: root.wallpaper-preview-ink.with-alpha(0.4); accessible-role: none; }
+                                }
+                                Rectangle {
+                                    x: 12px; y: 62px; width: 160px; height: 20px;
+                                    border-radius: 6px; border-width: 1px; border-color: root.wallpaper-preview-line;
+                                    background: root.wallpaper-preview-surface.with-alpha(1 - root.wallpaper-preview-amount * 0.62);
+                                    accessible-role: none;
+                                    Rectangle { x: 9px; y: 5px; width: 54px; height: 4px; border-radius: 2px; background: root.wallpaper-preview-ink.with-alpha(0.75); accessible-role: none; }
+                                    Rectangle { x: 9px; y: 12px; width: 36px; height: 3px; border-radius: 1.5px; background: root.wallpaper-preview-ink.with-alpha(0.35); accessible-role: none; }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 6px; alignment: center;
+                                Text { text: "界面透明度  " + Math.round(root.wallpaper-transparency-choice) + "%"; color: Theme.ink; font-size: 12px; font-weight: 600; }
+                                Slider {
+                                    minimum: 0; maximum: root.wallpaper-max-transparency; step: 1;
+                                    value <=> root.wallpaper-transparency-choice;
+                                    accessible-label: "界面透明度";
+                                    enabled: !root.ui-blocked;
+                                    changed => { root.activity(); }
+                                }
+                                Text { text: "调高透明度可看到更多背景。保存后应用到账号管理和快速填充。"; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                }
+                shortcut-panel := SectionCard {
+                    VerticalLayout {
+                        padding: 12px; spacing: 7px;
+                        Text { text: "快捷填充"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit { horizontal-stretch: 1; height: Theme.control-height; text <=> root.shortcut-input; read-only: true; accessible-label: "呼出快捷键"; placeholder-text: "点击录制后按组合键"; enabled: !root.ui-blocked; }
+                            Button { text: root.recording-shortcut ? "取消录制" : "录制快捷键"; enabled: !root.ui-blocked; clicked => { if (root.recording-shortcut) { root.cancel-recording(); } else { root.start-recording(); } } }
+                        }
+                        Text { text: "直接按组合键录入，Esc 取消。已占用的组合可录入，保存时检测冲突。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
+                    }
+                }
+                security-panel := SectionCard {
+                    VerticalLayout {
+                        padding: 12px; spacing: 7px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 4px;
+                                Text { text: "自动锁定时间"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                                GlassComboBox { height: Theme.control-height; model: ["1 分钟", "5 分钟", "15 分钟", "30 分钟", "60 分钟"]; label: "自动锁定时间"; enabled: !root.ui-blocked; current-index <=> root.timeout-index; selected(value) => { root.activity(); } }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 4px;
+                                Text { text: "空闲计时依据"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                                GlassComboBox { height: Theme.control-height; model: ["电脑无键鼠操作", "密码库无操作"]; label: "空闲计时依据"; enabled: !root.ui-blocked; current-index <=> root.idle-source-index; selected(value) => { root.activity(); } }
+                            }
+                        }
+                        CheckBox { text: "窗口防截屏保护（阻止截图与录屏软件捕获界面）"; checked <=> root.screen-protection-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        CheckBox { text: "锁屏、睡眠或切换会话时立即锁定"; checked <=> root.lock-on-system-events-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        CheckBox { text: "敏感项快填复用 Windows 已解锁会话"; checked <=> root.session-fill-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        Text { text: "Windows 和密码库均已解锁时，快填免验证。其他人也可将密码填入明文框，离开前请锁库。"; font-size: 12px; wrap: word-wrap; color: root.session-fill-choice ? Theme.warning : Theme.muted; }
+                        CheckBox { text: "退出程序后保持登录（下次启动免输主密码）"; checked <=> root.stay-unlocked-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        Text { text: "保持登录会使用当前 Windows 用户的 DPAPI 加密缓存解锁密钥；手动锁定、空闲锁库或修改主密码时会自动清除缓存。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
+                    }
+                }
+                backup-panel := SectionCard {
+                    VerticalLayout {
+                        padding: 12px; spacing: 7px;
+                        Text { text: "默认备份目录"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                height: Theme.control-height;
+                                accessible-label: "默认备份目录";
+                                placeholder-text: "留空使用软件的备份目录";
+                                text <=> root.backup-directory-choice;
+                                enabled: !root.ui-blocked;
+                                edited => { root.activity(); }
+                            }
+                            Button { text: "选择文件夹"; enabled: !root.ui-blocked; clicked => { root.choose-backup-directory(); } }
+                        }
+                        Text { text: "加密备份和恢复对话框从这里打开。保存或恢复时可选择其他位置。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
+                    }
+                }
+                SectionCard {
+                    VerticalLayout {
+                        padding: 12px; spacing: 8px;
+                        Text { text: "密码库维护"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Button { text: "主密码与本地备份"; enabled: !root.ui-blocked; clicked => { root.open-maintenance(); } }
+                            Button { icon: @image-url("../../assets/icons/archive.svg"); text: "本地备份列表"; enabled: !root.ui-blocked; clicked => { root.open-backups(); } }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button { icon: @image-url("../../assets/icons/trash.svg"); text: "一键还原"; danger: true; enabled: !root.ui-blocked; clicked => { root.open-reset(); } }
+                        }
+                    }
+                }
+                startup-panel := SectionCard {
+                    VerticalLayout {
+                        padding: 12px; spacing: 7px;
+                        Text { text: "启动与更新"; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            CheckBox { horizontal-stretch: 1; text: "开机启动（当前 Windows 用户）"; checked <=> root.start-at-logon; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                            CheckBox { horizontal-stretch: 1; text: "开机启动时留在托盘"; checked <=> root.start-in-tray; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            CheckBox {
+                                horizontal-stretch: 1;
+                                text: "启动后自动检查新版本（不上传本地数据）";
+                                checked <=> root.auto-update-choice;
+                                enabled: !root.ui-blocked;
+                                toggled => { root.activity(); }
+                            }
+                            if root.update-available: Button {
+                                icon: @image-url("../../assets/icons/sparkles.svg");
+                                text: "前往更新 v" + root.update-version;
+                                height: 30px;
+                                label-padding: 10px;
+                                primary: true;
+                                enabled: !root.ui-blocked && !root.update-installing;
+                                clicked => { root.open-about(); }
+                            }
+                            Button {
+                                icon: @image-url("../../assets/icons/refresh.svg");
+                                text: root.update-checking ? "检查中…" : "检查更新";
+                                height: 30px;
+                                label-padding: 10px;
+                                enabled: !root.ui-blocked && !root.update-checking && !root.update-downloading && !root.update-installing;
+                                clicked => { root.activity(); root.check-update(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { subtle: true; text: "关于 Keyisle"; enabled: !root.ui-blocked; clicked => { root.open-about(); } }
+                        }
+                        if root.update-available || root.update-status != "" || root.update-error != "": Text {
+                            text: root.update-available ? "已发现新版本 v" + root.update-version + "（发布者签名已验证），点击“前往更新”即可直接覆盖安装。" : root.update-error != "" ? root.update-error : root.update-status;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                            color: root.update-available ? Theme.brand : root.update-error != "" ? Theme.danger : Theme.muted;
+                        }
+                    }
+                }
+            }
+        }
+        if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
+        SectionCard {
+            border-radius: 12px;
+            HorizontalLayout {
+                padding: 5px; padding-left: 6px; padding-right: 6px;
+                spacing: 10px;
+                Button { subtle: true; text: "返回账号列表"; enabled: !root.ui-blocked; clicked => { root.close-settings(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !root.recording-shortcut && root.settings-dirty: ListCaption {
+                    y: (parent.height - self.height) / 2;
+                    text: "有未保存的设置";
+                    text-color: Theme.warning;
+                    background: Theme.warning-soft.with-alpha(0.85);
+                    border-width: 1px; border-color: Theme.warning-line;
+                }
+                Button { text: "保存设置"; label-padding: 18px; primary: true; enabled: !root.ui-blocked && !root.recording-shortcut && !root.wallpaper-importing; clicked => { root.save-settings(); } }
+            }
+        }
+    }
+}
