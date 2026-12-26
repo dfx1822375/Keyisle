@@ -1,4 +1,5 @@
 //! Local SQLCipher storage. No UI strings or Windows paths belong in this module.
+use crate::totp::TotpConfig;
 use rusqlite::{Connection, OpenFlags, params};
 use std::{
     collections::{HashMap, HashSet},
@@ -26,6 +27,12 @@ pub struct Credential {
     pub sensitive: bool,
 }
 
+pub enum TotpChange {
+    Keep,
+    Set(TotpConfig),
+    Clear,
+}
+
 #[derive(Clone)]
 pub struct Summary {
     pub id: i64,
@@ -37,6 +44,13 @@ pub struct Summary {
     pub url: String,
     pub last_used: i64,
     pub pinned: bool,
+    pub totp_digits: Option<u8>,
+}
+
+impl Summary {
+    pub const fn has_totp(&self) -> bool {
+        self.totp_digits.is_some()
+    }
 }
 
 #[derive(Clone)]
@@ -138,6 +152,63 @@ pub struct Vault {
 
 fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     value.map_err(|_| "密码库操作失败；请检查主密码、文件完整性和磁盘权限。".into())
+}
+
+fn parse_optional_digits(value: Option<i64>) -> Result<Option<u8>> {
+    match value {
+        None => Ok(None),
+        Some(6) => Ok(Some(6)),
+        Some(8) => Ok(Some(8)),
+        Some(_) => Err("密码库中的两步验证位数配置已损坏。".into()),
+    }
+}
+
+fn check_foreign_keys(conn: &Connection) -> Result<()> {
+    let mut stmt = db(conn.prepare("PRAGMA foreign_key_check"))?;
+    let mut rows = db(stmt.query([]))?;
+    if db(rows.next())?.is_some() {
+        return Err("密码库外键完整性检查失败，可能存在损坏或孤儿记录。".into());
+    }
+    Ok(())
+}
+
+fn verify_totp_table_schema(conn: &Connection) -> Result<()> {
+    let mut stmt = db(conn.prepare("PRAGMA table_info(credential_totp)"))?;
+    let rows = db(stmt.query_map([], |r| r.get::<_, String>(1)))?;
+    let cols: Vec<String> = db(rows.collect())?;
+    let expected = ["credential_id", "secret", "algorithm", "digits", "period"];
+    if cols.len() != expected.len()
+        || !cols
+            .iter()
+            .zip(expected)
+            .all(|(actual, want)| actual.eq_ignore_ascii_case(want))
+    {
+        return Err("密码库两步验证附表结构异常，请先备份再排查。".into());
+    }
+    Ok(())
+}
+
+fn ensure_no_orphan_totp_for_new_id(tx: &rusqlite::Transaction<'_>, id: i64) -> Result<()> {
+    let mut stmt = db(tx.prepare("SELECT 1 FROM credential_totp WHERE credential_id=?1 LIMIT 1"))?;
+    let mut rows = db(stmt.query([id]))?;
+    if db(rows.next())?.is_some() {
+        return Err("密码库两步验证附表存在异常残留记录，已取消保存。".into());
+    }
+    Ok(())
+}
+
+fn upsert_totp_row(tx: &rusqlite::Transaction<'_>, id: i64, cfg: &TotpConfig) -> Result<()> {
+    db(tx.execute(
+        "INSERT INTO credential_totp(credential_id,secret,algorithm,digits,period) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(credential_id) DO UPDATE SET secret=excluded.secret,algorithm=excluded.algorithm,digits=excluded.digits,period=excluded.period",
+        params![
+            id,
+            cfg.secret_normalized(),
+            cfg.algorithm().as_str(),
+            i64::from(cfg.digits()),
+            i64::from(cfg.period()),
+        ],
+    ))?;
+    Ok(())
 }
 
 const INSERT_CREDENTIAL: &str = "INSERT INTO credentials(title,username,password,category,tags,url,notes,sensitive) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)";
@@ -270,6 +341,10 @@ impl Vault {
         db(conn.execute_batch(
             "PRAGMA cipher_memory_security=ON; PRAGMA temp_store=MEMORY; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;",
         ))?;
+        let fk_enabled: i64 = db(conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0)))?;
+        if fk_enabled != 1 {
+            return Err("无法启用密码库外键保护。".into());
+        }
         db(conn.busy_timeout(Duration::from_secs(2)))?;
         // Reading schema authenticates the password before any persistent settings change.
         let schema_probe = conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
@@ -353,7 +428,20 @@ impl Vault {
     }
 
     fn ensure_usage(&self) -> Result<()> {
-        db(self.conn.execute_batch("CREATE TABLE IF NOT EXISTS usage (credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0)); CREATE TABLE IF NOT EXISTS application_usage (application TEXT NOT NULL, credential_id INTEGER NOT NULL REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0), PRIMARY KEY(application,credential_id)); CREATE TABLE IF NOT EXISTS credential_pins (credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE);"))
+        db(self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS usage (credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0));
+             CREATE TABLE IF NOT EXISTS application_usage (application TEXT NOT NULL, credential_id INTEGER NOT NULL REFERENCES credentials(id) ON DELETE CASCADE, last_used INTEGER NOT NULL CHECK(last_used >= 0), PRIMARY KEY(application,credential_id));
+             CREATE TABLE IF NOT EXISTS credential_pins (credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE);
+             CREATE TABLE IF NOT EXISTS credential_totp (
+                 credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE,
+                 secret TEXT NOT NULL,
+                 algorithm TEXT NOT NULL DEFAULT 'SHA1' CHECK(algorithm IN ('SHA1','SHA256','SHA512')),
+                 digits INTEGER NOT NULL DEFAULT 6 CHECK(digits IN (6,8)),
+                 period INTEGER NOT NULL DEFAULT 30 CHECK(period BETWEEN 15 AND 120)
+             );",
+        ))?;
+        verify_totp_table_schema(&self.conn)?;
+        check_foreign_keys(&self.conn)
     }
 
     pub fn record_used(&mut self, id: i64) -> Result<()> {
@@ -458,22 +546,32 @@ impl Vault {
 
     pub fn list(&self) -> Result<Vec<Summary>> {
         let mut statement = db(self.conn.prepare(
-            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0),p.credential_id IS NOT NULL FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id LEFT JOIN credential_pins p ON p.credential_id=c.id ORDER BY c.title,c.id",
+            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0),p.credential_id IS NOT NULL,t.digits FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id LEFT JOIN credential_pins p ON p.credential_id=c.id LEFT JOIN credential_totp t ON t.credential_id=c.id ORDER BY c.title,c.id",
         ))?;
-        let rows = db(statement.query_map([], |r| {
-            Ok(Summary {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                username: r.get(2)?,
-                category: r.get(3)?,
-                tags: r.get(4)?,
-                sensitive: r.get(5)?,
-                url: r.get(6)?,
-                last_used: r.get(7)?,
-                pinned: r.get(8)?,
-            })
+        let raw_rows = db(statement.query_map([], |r| {
+            Ok((
+                Summary {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    username: r.get(2)?,
+                    category: r.get(3)?,
+                    tags: r.get(4)?,
+                    sensitive: r.get(5)?,
+                    url: r.get(6)?,
+                    last_used: r.get(7)?,
+                    pinned: r.get(8)?,
+                    totp_digits: None,
+                },
+                r.get::<_, Option<i64>>(9)?,
+            ))
         }))?;
-        db(rows.collect())
+        let mut out = Vec::new();
+        for item in raw_rows {
+            let (mut summary, raw_digits) = db(item)?;
+            summary.totp_digits = parse_optional_digits(raw_digits)?;
+            out.push(summary);
+        }
+        Ok(out)
     }
 
     pub fn get(&self, id: i64) -> Result<Credential> {
@@ -483,16 +581,62 @@ impl Vault {
         })))
     }
 
-    pub fn details(&self, id: i64) -> Result<(Credential, bool)> {
-        db(self.conn.query_row(
-            "SELECT id,title,username,category,tags,url,notes,sensitive,password<>'' FROM credentials WHERE id=?1",
+    pub fn details(&self, id: i64) -> Result<(Credential, bool, Option<u8>)> {
+        let (record, has_password, raw_digits) = db(self.conn.query_row(
+            "SELECT c.id,c.title,c.username,c.category,c.tags,c.url,c.notes,c.sensitive,c.password<>'',t.digits FROM credentials c LEFT JOIN credential_totp t ON t.credential_id=c.id WHERE c.id=?1",
             [id],
-            |r| Ok((Credential {
-                id: r.get(0)?, title: r.get(1)?, username: r.get(2)?, category: r.get(3)?,
-                tags: r.get(4)?, url: r.get(5)?, notes: r.get(6)?, sensitive: r.get(7)?,
-                ..Credential::default()
-            }, r.get(8)?)),
-        ))
+            |r| {
+                Ok((
+                    Credential {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        username: r.get(2)?,
+                        category: r.get(3)?,
+                        tags: r.get(4)?,
+                        url: r.get(5)?,
+                        notes: r.get(6)?,
+                        sensitive: r.get(7)?,
+                        ..Credential::default()
+                    },
+                    r.get::<_, bool>(8)?,
+                    r.get::<_, Option<i64>>(9)?,
+                ))
+            },
+        ))?;
+        Ok((record, has_password, parse_optional_digits(raw_digits)?))
+    }
+
+    pub fn totp_digits(&self, id: i64) -> Result<Option<u8>> {
+        let raw = match self.conn.query_row(
+            "SELECT digits FROM credential_totp WHERE credential_id=?1",
+            [id],
+            |r| r.get::<_, i64>(0),
+        ) {
+            Ok(digits) => Some(digits),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(error) => return db(Err(error)),
+        };
+        parse_optional_digits(raw)
+    }
+
+    pub fn totp(&self, id: i64) -> Result<Option<TotpConfig>> {
+        let row = match self.conn.query_row(
+            "SELECT secret,algorithm,digits,period FROM credential_totp WHERE credential_id=?1",
+            [id],
+            |r| {
+                Ok((
+                    Zeroizing::new(r.get::<_, String>(0)?),
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        ) {
+            Ok(row) => row,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(error) => return db(Err(error)),
+        };
+        TotpConfig::from_stored(row.0.as_str(), &row.1, row.2, row.3).map(Some)
     }
 
     pub fn password(&self, id: i64) -> Result<Zeroizing<String>> {
@@ -522,14 +666,38 @@ impl Vault {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;
         let mut keys = ImportKeys::load(&tx)?;
         let mut count = 0;
-        {
-            let mut insert = db(tx.prepare(INSERT_CREDENTIAL))?;
-            for record in records {
-                validate_record(record)?;
-                if keys.insert(&record.title, &record.username, &record.url) {
-                    db(insert.execute(insert_values(record)))?;
-                    count += 1;
+        for record in records {
+            validate_record(record)?;
+            if keys.insert(&record.title, &record.username, &record.url) {
+                db(tx.execute(INSERT_CREDENTIAL, insert_values(record)))?;
+                let id = tx.last_insert_rowid();
+                ensure_no_orphan_totp_for_new_id(&tx, id)?;
+                count += 1;
+            }
+        }
+        db(tx.commit())?;
+        Ok(count)
+    }
+
+    pub fn import_many_with_totp(
+        &mut self,
+        records: &[(Credential, Option<TotpConfig>)],
+    ) -> Result<usize> {
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;
+        let mut keys = ImportKeys::load(&tx)?;
+        let mut count = 0;
+        for (record, totp) in records {
+            validate_record(record)?;
+            if keys.insert(&record.title, &record.username, &record.url) {
+                db(tx.execute(INSERT_CREDENTIAL, insert_values(record)))?;
+                let id = tx.last_insert_rowid();
+                ensure_no_orphan_totp_for_new_id(&tx, id)?;
+                if let Some(cfg) = totp {
+                    upsert_totp_row(&tx, id, cfg)?;
                 }
+                count += 1;
             }
         }
         db(tx.commit())?;
@@ -558,8 +726,14 @@ impl Vault {
     }
 
     pub fn save(&mut self, record: &Credential) -> Result<i64> {
+        self.save_with_totp(record, &TotpChange::Keep)
+    }
+
+    pub fn save_with_totp(&mut self, record: &Credential, totp: &TotpChange) -> Result<i64> {
         validate_record(record)?;
-        let tx = db(self.conn.transaction())?;
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;
         let values = params![
             record.title,
             record.username,
@@ -573,7 +747,9 @@ impl Vault {
         ];
         let id = if record.id == 0 {
             db(tx.execute(INSERT_CREDENTIAL, insert_values(record)))?;
-            tx.last_insert_rowid()
+            let id = tx.last_insert_rowid();
+            ensure_no_orphan_totp_for_new_id(&tx, id)?;
+            id
         } else {
             let changed = db(tx.execute("UPDATE credentials SET title=?1,username=?2,password=?3,category=?4,tags=?5,url=?6,notes=?7,sensitive=?8 WHERE id=?9", values))?;
             if changed != 1 {
@@ -581,6 +757,13 @@ impl Vault {
             }
             record.id
         };
+        match totp {
+            TotpChange::Keep => {}
+            TotpChange::Set(cfg) => upsert_totp_row(&tx, id, cfg)?,
+            TotpChange::Clear => {
+                db(tx.execute("DELETE FROM credential_totp WHERE credential_id=?1", [id]))?;
+            }
+        }
         db(tx.commit())?;
         Ok(id)
     }
@@ -617,6 +800,7 @@ impl Vault {
         if check != "ok" {
             return Err("密码库结构完整性检查失败。".into());
         }
+        check_foreign_keys(&self.conn)?;
         Ok(())
     }
 
@@ -752,8 +936,8 @@ mod tests {
                 ..Default::default()
             })
             .unwrap();
-        let (details, has_password) = vault.details(id).unwrap();
-        assert!(has_password && details.password.is_empty());
+        let (details, has_password, totp_digits) = vault.details(id).unwrap();
+        assert!(has_password && details.password.is_empty() && totp_digits.is_none());
         assert_eq!(vault.password(id).unwrap().as_str(), "Hidden-Only!");
         assert_eq!(
             super::Vault::verify_master(&path, "Wrong-Only!").unwrap_err(),
@@ -887,6 +1071,7 @@ mod tests {
             url: String::new(),
             last_used: 0,
             pinned: false,
+            totp_digits: None,
         };
         assert!(row.matches(" ATRUST 客户端 ", "工作", "VPN"));
         assert!(!row.matches("", "个人", ""));
@@ -952,6 +1137,154 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_file(&backups[0]).unwrap();
     }
+    #[test]
+    fn totp_three_state_storage_cascade_integrity_and_atomic_rollback() {
+        let root = std::env::temp_dir().join(format!("totp-vault-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("vault.db");
+        let backup_path = root.join("backup.db");
+        let rekey_path = root.join("rekey.db");
+        let master = "Totp-Vault-Test!2026";
+        let mut vault = super::Vault::create(&path, master).unwrap();
+
+        // 1. Create with non-default SHA512 / 8 / 60 TOTP.
+        let cfg = crate::totp::TotpConfig::parse(
+            "otpauth://totp/GitHub:alice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&algorithm=SHA512&digits=8&period=60",
+        )
+        .unwrap();
+        let id = vault
+            .save_with_totp(
+                &super::Credential {
+                    title: "GitHub".into(),
+                    username: "alice".into(),
+                    password: zeroize::Zeroizing::new("Pass!1234".into()),
+                    notes: "initial".into(),
+                    ..Default::default()
+                },
+                &super::TotpChange::Set(cfg.clone_config()),
+            )
+            .unwrap();
+
+        // Summary & details expose only non-sensitive totp_digits=Some(8), never secret.
+        let list = vault.list().unwrap();
+        assert_eq!(list[0].totp_digits, Some(8));
+        assert!(list[0].has_totp());
+        assert!(!list[0].matches("GEZDGNBV", "", ""));
+        let (details, has_password, totp_digits) = vault.details(id).unwrap();
+        assert!(has_password && details.password.is_empty() && totp_digits == Some(8));
+        assert_eq!(vault.totp_digits(id).unwrap(), Some(8));
+        let loaded = vault.totp(id).unwrap().unwrap();
+        assert!(loaded.same_as(&cfg));
+
+        // 2. Ordinary save (TotpChange::Keep) preserves SHA512/8/60 losslessly.
+        let mut edited = vault.get(id).unwrap();
+        edited.notes = "updated-notes".into();
+        vault.save(&edited).unwrap();
+        assert!(vault.totp(id).unwrap().unwrap().same_as(&cfg));
+
+        // 3. Backup and rekey_copy preserve credential_totp cleanly.
+        vault.backup(&backup_path).unwrap();
+        super::Vault::rekey_copy(&path, &rekey_path, master, "Totp-Rekey-New!2026").unwrap();
+        let backed = super::Vault::open(&backup_path, master).unwrap();
+        assert!(backed.totp(id).unwrap().unwrap().same_as(&cfg));
+        drop(backed);
+        let rekeyed = super::Vault::open(&rekey_path, "Totp-Rekey-New!2026").unwrap();
+        assert!(rekeyed.totp(id).unwrap().unwrap().same_as(&cfg));
+        drop(rekeyed);
+
+        // 4. Fault injection on credential_totp rolls back both save_with_totp and import_many_with_totp.
+        vault
+            .conn
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_totp_insert BEFORE INSERT ON credential_totp BEGIN SELECT RAISE(ABORT, 'simulated totp failure'); END;",
+            )
+            .unwrap();
+        assert!(
+            vault
+                .save_with_totp(
+                    &super::Credential {
+                        title: "MustRollback".into(),
+                        ..Default::default()
+                    },
+                    &super::TotpChange::Set(cfg.clone_config()),
+                )
+                .is_err()
+        );
+        assert_eq!(vault.list().unwrap().len(), 1);
+        assert!(
+            vault
+                .import_many_with_totp(&[
+                    (
+                        super::Credential {
+                            title: "BatchFirst".into(),
+                            ..Default::default()
+                        },
+                        None,
+                    ),
+                    (
+                        super::Credential {
+                            title: "BatchFailTotp".into(),
+                            ..Default::default()
+                        },
+                        Some(cfg.clone_config()),
+                    ),
+                ])
+                .is_err()
+        );
+        assert_eq!(vault.list().unwrap().len(), 1);
+        vault.conn.execute_batch("DROP TRIGGER fail_totp_insert").unwrap();
+
+        // 5. Explicit Clear removes TOTP; Delete cascades cleanly.
+        vault
+            .save_with_totp(&edited, &super::TotpChange::Clear)
+            .unwrap();
+        assert!(vault.totp(id).unwrap().is_none());
+        assert_eq!(vault.totp_digits(id).unwrap(), None);
+        vault
+            .save_with_totp(&edited, &super::TotpChange::Set(cfg.clone_config()))
+            .unwrap();
+        vault.delete(id).unwrap();
+        let leftover: i64 = vault
+            .conn
+            .query_row("SELECT count(*) FROM credential_totp", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(leftover, 0);
+
+        // Deleting max ID then inserting new record does not inherit anything.
+        let id2 = vault
+            .save(&super::Credential {
+                title: "FreshAfterMaxDelete".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(vault.totp(id2).unwrap().is_none());
+
+        // 6. Corrupted secret in credential_totp returns Err (distinct from Ok(None)).
+        vault
+            .conn
+            .execute(
+                "INSERT INTO credential_totp(credential_id,secret,algorithm,digits,period) VALUES(?1,'NOT-BASE32!','SHA1',6,30)",
+                [id2],
+            )
+            .unwrap();
+        assert!(vault.totp(id2).is_err());
+
+        // 7. Orphan credential_totp row (injected with foreign_keys=OFF) is rejected by check() & open().
+        vault.delete(id2).unwrap();
+        vault
+            .conn
+            .execute_batch(
+                "PRAGMA foreign_keys=OFF; INSERT INTO credential_totp(credential_id,secret,algorithm,digits,period) VALUES(999,'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','SHA1',6,30); PRAGMA foreign_keys=ON;",
+            )
+            .unwrap();
+        assert!(vault.check().is_err());
+        drop(vault);
+        assert!(super::Vault::open(&path, master).is_err());
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn encrypted_lifecycle() {
         super::storage_self_check().unwrap();

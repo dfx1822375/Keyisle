@@ -253,7 +253,7 @@ pub(super) fn bind_entries(
                 .ok_or("密码库已锁定。".to_string())
                 .and_then(|v| v.details(id));
             match record {
-                Ok((record, has_password)) => {
+                Ok((record, has_password, _totp_digits)) => {
                     clear_details(&ui);
                     state.details_id = Some(id);
                     state.clock.touch();
