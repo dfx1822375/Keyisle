@@ -1076,6 +1076,9 @@ export component TotpSecretField inherits Rectangle {
             TouchArea {
                 enabled: root.enabled;
                 mouse-cursor: MouseCursor.text;
+                accessible-role: button;
+                accessible-label: root.label == "" ? root.placeholder-text : root.label;
+                accessible-action-default => { secret-input.focus(); }
                 clicked => { secret-input.focus(); }
             }
             viewport := Rectangle {
@@ -1113,10 +1116,7 @@ export component TotpSecretField inherits Rectangle {
                         selection-background-color: Palette.selection-background;
                         selection-foreground-color: Palette.selection-foreground;
                         vertical-alignment: center;
-                        accessible-role: text-input;
-                        accessible-label: root.label == "" ? root.placeholder-text : root.label;
-                        accessible-placeholder-text: root.placeholder-text;
-                        accessible-value: "";
+                        accessible-role: none;
                         cursor-position-changed(position) => {
                             if (position.x + self.x < 0px) { self.scroll-x = -position.x; }
                             else if (position.x + self.x > viewport.width - 2px) { self.scroll-x = viewport.width - position.x - 2px; }
@@ -1154,7 +1154,7 @@ export component TotpSecretField inherits Rectangle {
             accessible-label: (root.revealed ? "隐藏" : "显示") + (root.label == "" ? root.placeholder-text : root.label);
             enabled: root.enabled;
             subtle: false;
-            clicked => { root.revealed = !root.revealed; }
+            clicked => { root.revealed = !root.revealed; secret-input.focus(); }
         }
     }
 }
