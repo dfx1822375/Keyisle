@@ -172,18 +172,57 @@ fn check_foreign_keys(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn verify_totp_table_schema(conn: &Connection) -> Result<()> {
+fn verify_totp_table_schema(conn: &Connection, require_present: bool) -> Result<()> {
     let mut stmt = db(conn.prepare("PRAGMA table_info(credential_totp)"))?;
-    let rows = db(stmt.query_map([], |r| r.get::<_, String>(1)))?;
-    let cols: Vec<String> = db(rows.collect())?;
-    let expected = ["credential_id", "secret", "algorithm", "digits", "period"];
-    if cols.len() != expected.len()
-        || !cols
-            .iter()
-            .zip(expected)
-            .all(|(actual, want)| actual.eq_ignore_ascii_case(want))
-    {
+    let rows = db(stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, i64>(3)?,
+            r.get::<_, i64>(5)?,
+        ))
+    }))?;
+    let cols: Vec<(String, String, i64, i64)> = db(rows.collect())?;
+    if cols.is_empty() && !require_present {
+        return Ok(());
+    }
+    let expected = [
+        ("credential_id", "INTEGER", false, true),
+        ("secret", "TEXT", true, false),
+        ("algorithm", "TEXT", true, false),
+        ("digits", "INTEGER", true, false),
+        ("period", "INTEGER", true, false),
+    ];
+    let columns_ok = cols.len() == expected.len()
+        && cols.iter().zip(expected).all(
+            |((name, col_type, notnull, pk), (want_name, want_type, want_notnull, want_pk))| {
+                name.eq_ignore_ascii_case(want_name)
+                    && col_type.eq_ignore_ascii_case(want_type)
+                    && (!want_notnull || *notnull != 0)
+                    && (*pk != 0) == want_pk
+            },
+        );
+    if !columns_ok {
         return Err("密码库两步验证附表结构异常，请先备份再排查。".into());
+    }
+    let mut fk_stmt = db(conn.prepare("PRAGMA foreign_key_list(credential_totp)"))?;
+    let fk_rows = db(fk_stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
+            r.get::<_, String>(4)?,
+            r.get::<_, String>(6)?,
+        ))
+    }))?;
+    let fks: Vec<(String, String, String, String)> = db(fk_rows.collect())?;
+    let has_cascade_fk = fks.iter().any(|(table, from, to, on_delete)| {
+        table.eq_ignore_ascii_case("credentials")
+            && from.eq_ignore_ascii_case("credential_id")
+            && to.eq_ignore_ascii_case("id")
+            && on_delete.eq_ignore_ascii_case("CASCADE")
+    });
+    if !has_cascade_fk {
+        return Err("密码库两步验证附表缺少级联外键约束，请先备份再排查。".into());
     }
     Ok(())
 }
@@ -440,7 +479,7 @@ impl Vault {
                  period INTEGER NOT NULL DEFAULT 30 CHECK(period BETWEEN 15 AND 120)
              );",
         ))?;
-        verify_totp_table_schema(&self.conn)?;
+        verify_totp_table_schema(&self.conn, true)?;
         check_foreign_keys(&self.conn)
     }
 
@@ -838,6 +877,7 @@ impl Vault {
         if check != "ok" {
             return Err("密码库结构完整性检查失败。".into());
         }
+        verify_totp_table_schema(&self.conn, false)?;
         check_foreign_keys(&self.conn)?;
         Ok(())
     }
@@ -1462,6 +1502,49 @@ mod tests {
         }
 
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn malformed_totp_table_schemas_are_rejected() {
+        let cases = [
+            (
+                "missing-fk",
+                "CREATE TABLE credential_totp(credential_id INTEGER PRIMARY KEY,secret TEXT NOT NULL,algorithm TEXT NOT NULL,digits INTEGER NOT NULL,period INTEGER NOT NULL)",
+            ),
+            (
+                "missing-cascade",
+                "CREATE TABLE credential_totp(credential_id INTEGER PRIMARY KEY REFERENCES credentials(id),secret TEXT NOT NULL,algorithm TEXT NOT NULL,digits INTEGER NOT NULL,period INTEGER NOT NULL)",
+            ),
+            (
+                "missing-pk",
+                "CREATE TABLE credential_totp(credential_id INTEGER NOT NULL REFERENCES credentials(id) ON DELETE CASCADE,secret TEXT NOT NULL,algorithm TEXT NOT NULL,digits INTEGER NOT NULL,period INTEGER NOT NULL)",
+            ),
+        ];
+        for (label, ddl) in cases {
+            let root = std::env::temp_dir().join(format!(
+                "totp-schema-{label}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir_all(&root).unwrap();
+            let path = root.join("vault.db");
+            let master = "Schema-Test-Only!2026";
+            {
+                let v = super::Vault::create(&path, master).unwrap();
+                v.conn
+                    .execute_batch(&format!("DROP TABLE credential_totp; {ddl};"))
+                    .unwrap();
+                assert!(v.check().is_err(), "expected check() err for {label}");
+            }
+            assert!(
+                super::Vault::open(&path, master).is_err(),
+                "expected open() err for {label}"
+            );
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[test]
