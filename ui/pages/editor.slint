@@ -89,7 +89,7 @@ export component EditorPage inherits GlassBackdrop {
                                 CheckBox { text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                             }
                         }
-                        CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
+                        CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：两步验证码、查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
                     }
                 }
                 SectionCard {

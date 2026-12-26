@@ -211,7 +211,12 @@ pub enum ProtectedAction {
 }
 impl ProtectedAction {
     pub fn allows_session_fill(self, enabled: bool, unlocked: impl FnOnce() -> bool) -> bool {
-        enabled && matches!(self, Self::Fill(..)) && unlocked()
+        enabled
+            && matches!(
+                self,
+                Self::Fill(_, FillMode::Password | FillMode::Username | FillMode::Both)
+            )
+            && unlocked()
     }
 
     pub fn record(self) -> Option<i64> {
@@ -337,10 +342,12 @@ mod tests {
             assert!(fill.allows_session_fill(true, || true));
         }
         for action in [
+            ProtectedAction::Fill(1, FillMode::Totp),
             ProtectedAction::View(1),
             ProtectedAction::Edit(1),
             ProtectedAction::Delete(1),
         ] {
+            assert!(!action.allows_session_fill(false, || panic!()));
             assert!(!action.allows_session_fill(true, || panic!()));
         }
     }
@@ -456,6 +463,28 @@ mod tests {
             ProtectedAction::Fill(7, FillMode::Username),
             1
         ));
+        let mut pwd_for_totp = Some(Grant::new(ProtectedAction::Fill(7, FillMode::Password), 1));
+        assert!(!Grant::consume(
+            &mut pwd_for_totp,
+            ProtectedAction::Fill(7, FillMode::Totp),
+            1
+        ));
+        assert!(pwd_for_totp.is_none());
+
+        let totp_action = ProtectedAction::Fill(7, FillMode::Totp);
+        let mut totp_grant = Some(Grant::new(totp_action, 1));
+        assert!(Grant::consume(&mut totp_grant, totp_action, 1));
+        assert!(!Grant::consume(&mut totp_grant, totp_action, 1));
+        for (wrong_action, wrong_gen) in [
+            (ProtectedAction::Fill(7, FillMode::Password), 1),
+            (ProtectedAction::Fill(8, FillMode::Totp), 1),
+            (ProtectedAction::View(7), 1),
+            (totp_action, 2),
+        ] {
+            let mut grant = Some(Grant::new(totp_action, 1));
+            assert!(!Grant::consume(&mut grant, wrong_action, wrong_gen));
+            assert!(grant.is_none());
+        }
     }
     #[test]
     fn password_generator_enforces_length_character_classes_and_fill_compatibility() {

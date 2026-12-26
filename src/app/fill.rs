@@ -199,6 +199,7 @@ pub(super) fn bind_fill(
                 FillAction::Password => FillMode::Password,
                 FillAction::Username => FillMode::Username,
                 FillAction::Both => FillMode::Both,
+                FillAction::Totp => FillMode::Totp,
             };
             if let Err(message) = target.validate() {
                 report(&ui, &mut current, message, watch.as_deref());

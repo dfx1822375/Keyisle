@@ -618,6 +618,7 @@ pub(super) fn bind_job_processor(
                                         FillMode::Password => FillAction::Password,
                                         FillMode::Username => FillAction::Username,
                                         FillMode::Both => FillAction::Both,
+                                        FillMode::Totp => FillAction::Totp,
                                     }),
                                 }
                                 owner_state.borrow_mut().grant = None;

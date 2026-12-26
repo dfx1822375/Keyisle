@@ -244,7 +244,7 @@ export component SettingsPage inherits GlassBackdrop {
                         CheckBox { text: "窗口防截屏保护（阻止截图与录屏软件捕获界面）"; checked <=> root.screen-protection-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                         CheckBox { text: "锁屏、睡眠或切换会话时立即锁定"; checked <=> root.lock-on-system-events-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                         CheckBox { text: "敏感项快填复用 Windows 已解锁会话"; checked <=> root.session-fill-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                        Text { text: "Windows 和密码库均已解锁时，快填免验证。其他人也可将密码填入明文框，离开前请锁库。"; font-size: 12px; wrap: word-wrap; color: root.session-fill-choice ? Theme.warning : Theme.muted; }
+                        Text { text: "Windows 和密码库均已解锁时，用户名/密码快填免验证（两步验证码仍逐次验证）。其他人也可将密码填入明文框，离开前请锁库。"; font-size: 12px; wrap: word-wrap; color: root.session-fill-choice ? Theme.warning : Theme.muted; }
                         CheckBox { text: "退出程序后保持登录（下次启动免输主密码）"; checked <=> root.stay-unlocked-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                         Text { text: "保持登录会使用当前 Windows 用户的 DPAPI 加密缓存解锁密钥；手动锁定、空闲锁库或修改主密码时会自动清除缓存。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
                     }

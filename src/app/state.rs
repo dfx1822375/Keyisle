@@ -755,6 +755,7 @@ pub(super) fn authorize(ui: &AppWindow, state: &mut State, action: ProtectedActi
         ProtectedAction::Fill(_, FillMode::Password) => "填入密码",
         ProtectedAction::Fill(_, FillMode::Username) => "填入用户名",
         ProtectedAction::Fill(_, FillMode::Both) => "连填用户名和密码",
+        ProtectedAction::Fill(_, FillMode::Totp) => "填入两步验证码",
     };
     ui.set_verification_label(format!("{operation} · {title}").into());
     ui.set_status("".into());

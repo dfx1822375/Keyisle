@@ -29,6 +29,7 @@ pub enum FillMode {
     Password,
     Username,
     Both,
+    Totp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,7 +75,19 @@ pub fn fill_plan(
             plan.extend(password.iter().copied());
             Ok(plan)
         }
+        FillMode::Totp => Err("两步验证码需使用专用即时生成通道填充。"),
     }
+}
+
+pub fn totp_input_units(code: &str) -> Result<zeroize::Zeroizing<Vec<InputUnit>>, &'static str> {
+    if (code.len() != 6 && code.len() != 8) || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("两步验证码格式无效，已取消填充。");
+    }
+    Ok(zeroize::Zeroizing::new(
+        code.bytes()
+            .map(|b| InputUnit::Unicode(u16::from(b)))
+            .collect(),
+    ))
 }
 
 #[cfg(test)]
@@ -104,6 +117,39 @@ mod tests {
         );
         assert!(fill_plan("user", "bad\n", FillMode::Both).is_err());
         assert!(fill_plan("bad\t", "pass", FillMode::Both).is_err());
+        assert!(fill_plan("user", "pass", FillMode::Totp).is_err());
+    }
+
+    #[test]
+    fn totp_input_units_preserves_leading_zeros_and_rejects_non_digits() {
+        let six = totp_input_units("004567").unwrap();
+        assert_eq!(
+            six.as_slice(),
+            &[
+                InputUnit::Unicode(b'0' as u16),
+                InputUnit::Unicode(b'0' as u16),
+                InputUnit::Unicode(b'4' as u16),
+                InputUnit::Unicode(b'5' as u16),
+                InputUnit::Unicode(b'6' as u16),
+                InputUnit::Unicode(b'7' as u16),
+            ]
+        );
+        let eight = totp_input_units("01234567").unwrap();
+        assert_eq!(eight.len(), 8);
+        for bad in [
+            "",
+            "12345",
+            "1234567",
+            "123456789",
+            "123 456",
+            "123456\n",
+            "123456\r",
+            "123456\t",
+            "12345a",
+            "１２３４５６",
+        ] {
+            assert!(totp_input_units(bad).is_err(), "expected err for {bad:?}");
+        }
     }
 
     #[test]
