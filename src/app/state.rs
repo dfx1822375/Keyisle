@@ -563,7 +563,7 @@ pub(super) enum JobResult {
     CsvImported {
         generation: u64,
         vault: Vault,
-        result: Result<(usize, Option<VaultCache>), String>,
+        result: Result<(usize, usize, Option<VaultCache>), String>,
     },
     WallpaperLoaded(u64, Result<Option<(wallpaper::WallpaperPixels, i32)>, String>),
     WallpaperImported(u64, Result<wallpaper::ImportedWallpaper, String>),
@@ -759,6 +759,7 @@ pub(super) fn clear_csv(ui: &AppWindow, state: &mut State) {
     state.csv_ambiguous = None;
     ui.set_csv_ambiguous(false);
     ui.set_csv_importing(false);
+    ui.set_csv_invalid_totp(0);
     ui.set_csv_open(false);
 }
 

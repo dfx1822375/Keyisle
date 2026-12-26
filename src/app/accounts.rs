@@ -53,6 +53,7 @@ pub(super) fn bind_csv(ui: &AppWindow, state: &Rc<RefCell<State>>, jobs: &JobDis
                     ui.set_csv_count(0);
                     ui.set_csv_duplicates(0);
                     ui.set_csv_skipped(0);
+                    ui.set_csv_invalid_totp(0);
                     ui.set_csv_message("".into());
                     ui.set_csv_ambiguous(false);
                     ui.set_csv_importing(false);
@@ -112,6 +113,7 @@ pub(super) fn bind_csv(ui: &AppWindow, state: &Rc<RefCell<State>>, jobs: &JobDis
                     ui.set_csv_count(import.records.len() as i32);
                     ui.set_csv_duplicates(import.duplicates as i32);
                     ui.set_csv_skipped(import.skipped as i32);
+                    ui.set_csv_invalid_totp(import.invalid_totp as i32);
                     current.csv_import = Some(import);
                 }
                 Err(message) => ui.set_csv_message(message.into()),

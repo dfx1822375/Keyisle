@@ -241,6 +241,7 @@ pub(super) fn bind_job_processor(
                                         main.set_csv_count(import.records.len() as i32);
                                         main.set_csv_duplicates(import.duplicates as i32);
                                         main.set_csv_skipped(import.skipped as i32);
+                                        main.set_csv_invalid_totp(import.invalid_totp as i32);
                                         state.csv_import = Some(import);
                                     }
                                     Err(message) => main.set_csv_message(message.into()),
@@ -274,7 +275,7 @@ pub(super) fn bind_job_processor(
                         }
                         clear_csv(&main, &mut main_state.borrow_mut());
                         match result {
-                            Ok((count, cache)) => {
+                            Ok((count, invalid_totp, cache)) => {
                                 if count > 0 {
                                     {
                                         let mut s = session.borrow_mut();
@@ -287,10 +288,14 @@ pub(super) fn bind_job_processor(
                                     main.set_category("".into());
                                     main.set_tag("".into());
                                     main.invoke_session_changed();
-                                    success(
-                                        &main,
-                                        format!("已导入 {count} 个账号，并完成导入前加密备份。"),
-                                    );
+                                    let message = if invalid_totp > 0 {
+                                        format!(
+                                            "已导入 {count} 个账号（其中 {invalid_totp} 个账号的两步验证配置无效已跳过），并完成导入前加密备份。"
+                                        )
+                                    } else {
+                                        format!("已导入 {count} 个账号，并完成导入前加密备份。")
+                                    };
+                                    success(&main, message);
                                 } else {
                                     main.invoke_session_changed();
                                     main.set_status("没有需要导入的新账号。".into());

@@ -141,13 +141,13 @@ impl Session {
         vault: &mut Vault,
         import: crate::csv_import::Import,
         cancel: &AtomicBool,
-    ) -> Result<(usize, Option<VaultCache>), String> {
+    ) -> Result<(usize, usize, Option<VaultCache>), String> {
         if cancel.load(Ordering::SeqCst) {
             return Err("操作已取消。".into());
         }
         let checked = vault.preview_import(import)?;
         if checked.records.is_empty() {
-            return Ok((0, None));
+            return Ok((0, 0, None));
         }
         let folder = root.join("backups");
         fs::create_dir_all(&folder).map_err(|_| "无法创建自动备份目录，已取消修改。")?;
@@ -156,10 +156,10 @@ impl Session {
         if cancel.load(Ordering::SeqCst) {
             return Err("操作已取消。".into());
         }
-        let count = vault.import_many(&checked.records)?;
+        let (count, invalid_totp) = vault.import_many_records(&checked.records)?;
         // Commit already succeeded; never misreport failure if post-commit cache warm fails.
         let cache = VaultCache::build(vault).ok();
-        Ok((count, cache))
+        Ok((count, invalid_totp, cache))
     }
 
     pub fn import_credentials(
@@ -169,7 +169,7 @@ impl Session {
         let root = self.root.clone();
         let vault = self.vault.as_mut().ok_or("密码库已锁定。")?;
         let cancel = AtomicBool::new(false);
-        let (count, cache) = Self::import_with_vault(&root, vault, import, &cancel)?;
+        let (count, _, cache) = Self::import_with_vault(&root, vault, import, &cancel)?;
         if count > 0 {
             self.cache = cache;
         }
@@ -249,7 +249,11 @@ mod tests {
             .save(&record("Existing"))
             .unwrap();
         let csv = crate::csv_import::Import {
-            records: vec![record(" existing "), record("New"), record("new")],
+            records: vec![
+                record(" existing ").into(),
+                record("New").into(),
+                record("new").into(),
+            ],
             ..Default::default()
         };
         let preview = session.vault.as_ref().unwrap().preview_import(csv).unwrap();
@@ -257,19 +261,80 @@ mod tests {
         assert!(!root.join("backups").exists());
         assert_eq!(session.import_credentials(preview).unwrap(), 1);
         let duplicate = crate::csv_import::Import {
-            records: vec![record("New")],
+            records: vec![record("New").into()],
             ..Default::default()
         };
         assert_eq!(session.import_credentials(duplicate).unwrap(), 0);
+        // Existing account without TOTP is never overwritten by duplicate CSV row with TOTP,
+        // and invalid_totp reflects only retained non-duplicate records.
+        let valid_totp = crate::totp::TotpConfig::parse("JBSWY3DPEHPK3PXP").unwrap();
+        let with_totp = crate::csv_import::Import {
+            records: vec![
+                crate::csv_import::ImportRecord {
+                    credential: record("Existing"),
+                    totp: Some(valid_totp.clone_config()),
+                    invalid_totp: false,
+                },
+                crate::csv_import::ImportRecord {
+                    credential: record("TwoFa"),
+                    totp: Some(valid_totp.clone_config()),
+                    invalid_totp: false,
+                },
+                crate::csv_import::ImportRecord {
+                    credential: record("TwoFa"),
+                    totp: None,
+                    invalid_totp: true,
+                },
+                crate::csv_import::ImportRecord {
+                    credential: record("SteamOnly"),
+                    totp: None,
+                    invalid_totp: true,
+                },
+            ],
+            invalid_totp: 2,
+            ..Default::default()
+        };
+        let preview2 = session
+            .vault
+            .as_ref()
+            .unwrap()
+            .preview_import(with_totp)
+            .unwrap();
+        assert_eq!(
+            (
+                preview2.records.len(),
+                preview2.duplicates,
+                preview2.invalid_totp
+            ),
+            (2, 2, 1)
+        );
+        let cancel = AtomicBool::new(false);
+        let (imported, invalid_totp, _) = Session::import_with_vault(
+            &root,
+            session.vault.as_mut().unwrap(),
+            preview2,
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!((imported, invalid_totp), (2, 1));
+        let listed = session.vault.as_ref().unwrap().list().unwrap();
+        let existing_row = listed.iter().find(|r| r.title == "Existing").unwrap();
+        assert!(existing_row.totp_digits.is_none());
+        let twofa_row = listed.iter().find(|r| r.title == "TwoFa").unwrap();
+        assert_eq!(twofa_row.totp_digits, Some(6));
+        let steam_row = listed.iter().find(|r| r.title == "SteamOnly").unwrap();
+        assert!(steam_row.totp_digits.is_none());
         let backups = fs::read_dir(root.join("backups"))
             .unwrap()
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
-        assert_eq!(backups.len(), 1);
-        let backup = Vault::open(&backups[0].path(), master).unwrap();
+        assert_eq!(backups.len(), 2);
+        let mut backup_paths: Vec<_> = backups.into_iter().map(|e| e.path()).collect();
+        backup_paths.sort();
+        let backup = Vault::open(&backup_paths[0], master).unwrap();
         assert_eq!(backup.list().unwrap().len(), 1);
         drop(backup);
-        assert_eq!(session.vault.as_ref().unwrap().list().unwrap().len(), 2);
+        assert_eq!(session.vault.as_ref().unwrap().list().unwrap().len(), 4);
         session.lock();
         fs::remove_dir_all(root).unwrap();
     }

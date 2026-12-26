@@ -652,12 +652,50 @@ impl Vault {
         mut import: crate::csv_import::Import,
     ) -> Result<crate::csv_import::Import> {
         let mut keys = ImportKeys::load(&self.conn)?;
-        import.records.retain(|record| {
-            let unique = keys.insert(&record.title, &record.username, &record.url);
+        import.records.retain(|item| {
+            let unique = keys.insert(
+                &item.credential.title,
+                &item.credential.username,
+                &item.credential.url,
+            );
             import.duplicates += usize::from(!unique);
             unique
         });
+        import.invalid_totp = import.records.iter().filter(|r| r.invalid_totp).count();
         Ok(import)
+    }
+
+    pub fn import_many_records(
+        &mut self,
+        records: &[crate::csv_import::ImportRecord],
+    ) -> Result<(usize, usize)> {
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;
+        let mut keys = ImportKeys::load(&tx)?;
+        let mut count = 0;
+        let mut invalid_totp = 0;
+        for item in records {
+            validate_record(&item.credential)?;
+            if keys.insert(
+                &item.credential.title,
+                &item.credential.username,
+                &item.credential.url,
+            ) {
+                db(tx.execute(INSERT_CREDENTIAL, insert_values(&item.credential)))?;
+                let id = tx.last_insert_rowid();
+                ensure_no_orphan_totp_for_new_id(&tx, id)?;
+                if let Some(cfg) = item.totp.as_ref() {
+                    upsert_totp_row(&tx, id, cfg)?;
+                }
+                if item.invalid_totp {
+                    invalid_totp += 1;
+                }
+                count += 1;
+            }
+        }
+        db(tx.commit())?;
+        Ok((count, invalid_totp))
     }
 
     pub fn import_many(&mut self, records: &[Credential]) -> Result<usize> {

@@ -80,6 +80,7 @@ export component CsvModal inherits Rectangle {
     in property <int> csv-count;
     in property <int> csv-duplicates;
     in property <int> csv-skipped;
+    in property <int> csv-invalid-totp;
     in property <string> csv-message;
     in-out property <int> csv-fmt-focus;
     callback cancel-csv();
@@ -192,6 +193,10 @@ export component CsvModal inherits Rectangle {
                     }
                 }
                 if root.csv-message != "": StatusBanner { text: root.csv-message; }
+                if !root.csv-loading && !root.csv-importing && !root.csv-ambiguous && root.csv-message == "" && root.csv-invalid-totp > 0: Text {
+                    text: "其中 " + root.csv-invalid-totp + " 个可导入账号的两步验证配置格式不受支持或无效，将仅导入用户名与密码。";
+                    color: Theme.warning; font-size: 12px; wrap: word-wrap;
+                }
                 Text { text: "同名同用户名的账号（同一站点）会跳过。确认后先创建一次加密备份。原 CSV 文件含明文密码，由你自行保管。"; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                 Rectangle { vertical-stretch: 1; min-height: 0px; }
                 Rectangle { height: 1px; background: Theme.glass-line-subtle; }
