@@ -1305,6 +1305,7 @@ mod reset_tests {
             .zip(crate::settings::SNAPSHOT_TEMP_FILES.iter())
             .enumerate()
         {
+            assert_eq!(Path::new(file).with_extension("tmp"), Path::new(temp));
             assert!(reset_owned(Path::new(file)));
             assert!(reset_owned(Path::new(temp)));
             assert!(reset_owned(Path::new(&format!(
@@ -1324,10 +1325,87 @@ mod reset_tests {
             "theme.txt-wal",
         ] {
             assert!(
-                !reset_owned(Path::new(rejected)),
+            !reset_owned(Path::new(rejected)),
                 "unexpected reset_owned({rejected})"
             );
         }
+    }
+
+    #[test]
+    fn totp_survives_change_master_backup_restore_and_reset() {
+        let (root, active) = fixture("totp-lifecycle");
+        let old_master = "Reset-Only!2026";
+        let new_master = "Reset-New-Master!2026";
+        let cancel = AtomicBool::new(false);
+
+        let pre_totp_backup = root.join("backups/auto-100-1.db");
+        let post_totp_backup = root.join("backups/auto-200-1.db");
+        let cfg = crate::totp::TotpConfig::parse(
+            "otpauth://totp/Keyisle:maint?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=60",
+        )
+        .unwrap();
+
+        let id = {
+            let mut vault = Vault::open(&active, old_master).unwrap();
+            vault.backup(&pre_totp_backup).unwrap();
+            let id = vault
+                .save_with_totp(
+                    &Credential {
+                        title: "TotpAccount".into(),
+                        username: "bob".into(),
+                        password: zeroize::Zeroizing::new("secret-pass".into()),
+                        ..Default::default()
+                    },
+                    &crate::vault::TotpChange::Set(cfg.clone_config()),
+                )
+                .unwrap();
+            vault.backup(&post_totp_backup).unwrap();
+            id
+        };
+
+        // Rekey active vault + managed backups together.
+        change_master(&root, &active, old_master, new_master, &cancel).unwrap();
+
+        // Active vault preserves TOTP under new master password.
+        {
+            let vault = Vault::open(&active, new_master).unwrap();
+            let loaded = vault.totp(id).unwrap().unwrap();
+            assert_eq!(loaded.algorithm(), crate::totp::TotpAlgorithm::Sha256);
+            assert_eq!(loaded.digits(), 8);
+            assert_eq!(loaded.period(), 60);
+            assert_eq!(
+                crate::totp::generate_at(&loaded, 1_234_567_890)
+                    .unwrap()
+                    .code(),
+                crate::totp::generate_at(&cfg, 1_234_567_890)
+                    .unwrap()
+                    .code()
+            );
+        }
+
+        // Restoring post-TOTP backup preserves TOTP; restoring pre-TOTP backup has no TOTP row.
+        let (restored_with_totp, restored_path_1) =
+            restore_backup(&root, &active, &post_totp_backup, new_master, &cancel).unwrap();
+        let loaded = restored_with_totp.totp(id).unwrap().unwrap();
+        assert_eq!(loaded.algorithm(), crate::totp::TotpAlgorithm::Sha256);
+        assert_eq!(loaded.digits(), 8);
+        assert_eq!(loaded.period(), 60);
+        drop(restored_with_totp);
+
+        let (restored_without_totp, restored_path_2) =
+            restore_backup(&root, &active, &pre_totp_backup, new_master, &cancel).unwrap();
+        assert!(restored_without_totp.totp(id).unwrap().is_none());
+        drop(restored_without_totp);
+
+        // Full reset cleans up active vault, restored copies, and backups.
+        begin_reset(&root, &active, new_master, &cancel).unwrap();
+        finish_reset(&root).unwrap();
+        assert!(!active.exists());
+        assert!(!pre_totp_backup.exists());
+        assert!(!post_totp_backup.exists());
+        assert!(!restored_path_1.exists());
+        assert!(!restored_path_2.exists());
+        fs::remove_dir_all(root).unwrap();
     }
     #[cfg(windows)]
     #[test]

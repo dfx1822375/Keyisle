@@ -1324,6 +1324,147 @@ mod tests {
     }
 
     #[test]
+    fn totp_legacy_downgrade_and_rekey_compatibility() {
+        let root = std::env::temp_dir().join(format!(
+            "totp-compat-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("vault.db");
+        let rekeyed = root.join("rekeyed.db");
+        let legacy_path = root.join("legacy-v163.db");
+        let master = "Compat-Test-Only!2026";
+        let new_master = "Compat-New-Only!2026";
+
+        // 1. Fresh v1.7.0 vault keeps user_version == 2 for v1.6.3 downgrade compatibility.
+        let mut vault = super::Vault::create(&path, master).unwrap();
+        let version: i64 = vault
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 2);
+
+        let cfg = crate::totp::TotpConfig::parse(
+            "otpauth://totp/Keyisle:compat?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&algorithm=SHA512&digits=8&period=60",
+        )
+        .unwrap();
+        let id = vault
+            .save_with_totp(
+                &super::Credential {
+                    title: "CompatAccount".into(),
+                    username: "alice".into(),
+                    password: zeroize::Zeroizing::new("pass-123".into()),
+                    notes: "before downgrade".into(),
+                    ..Default::default()
+                },
+                &super::TotpChange::Set(cfg.clone_config()),
+            )
+            .unwrap();
+        drop(vault);
+
+        // Secret must never appear in plaintext in encrypted database file.
+        let raw_bytes = std::fs::read(&path).unwrap();
+        assert!(
+            !raw_bytes
+                .windows(b"GEZDGNBVGY3TQOJQ".len())
+                .any(|w| w == b"GEZDGNBVGY3TQOJQ")
+        );
+
+        // 2. Simulate v1.6.3 client editing the account without touching credential_totp.
+        {
+            let v = super::Vault::open(&path, master).unwrap();
+            v.conn
+                .execute(
+                    "UPDATE credentials SET notes=?1 WHERE id=?2",
+                    rusqlite::params!["edited by v1.6.3", id],
+                )
+                .unwrap();
+        }
+        // Reopen in v1.7.0: notes updated AND TOTP intact.
+        {
+            let v = super::Vault::open(&path, master).unwrap();
+            v.check().unwrap();
+            let (cred, _, digits) = v.details(id).unwrap();
+            assert_eq!(cred.notes, "edited by v1.6.3");
+            assert_eq!(digits, Some(8));
+            let loaded = v.totp(id).unwrap().unwrap();
+            assert_eq!(loaded.algorithm(), crate::totp::TotpAlgorithm::Sha512);
+            assert_eq!(loaded.digits(), 8);
+            assert_eq!(loaded.period(), 60);
+            assert_eq!(
+                crate::totp::generate_at(&loaded, 1_234_567_890)
+                    .unwrap()
+                    .code(),
+                crate::totp::generate_at(&cfg, 1_234_567_890)
+                    .unwrap()
+                    .code()
+            );
+        }
+
+        // 3. Vault::rekey_copy preserves credential_totp and user_version == 2.
+        super::Vault::rekey_copy(&path, &rekeyed, master, new_master).unwrap();
+        let rekeyed_bytes = std::fs::read(&rekeyed).unwrap();
+        assert!(
+            !rekeyed_bytes
+                .windows(b"GEZDGNBVGY3TQOJQ".len())
+                .any(|w| w == b"GEZDGNBVGY3TQOJQ")
+        );
+        {
+            let v = super::Vault::open(&rekeyed, new_master).unwrap();
+            v.check().unwrap();
+            let version: i64 = v
+                .conn
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(version, 2);
+            let loaded = v.totp(id).unwrap().unwrap();
+            assert_eq!(loaded.algorithm(), crate::totp::TotpAlgorithm::Sha512);
+            assert_eq!(loaded.digits(), 8);
+            assert_eq!(loaded.period(), 60);
+            assert_eq!(
+                crate::totp::generate_at(&loaded, 1_234_567_890)
+                    .unwrap()
+                    .code(),
+                crate::totp::generate_at(&cfg, 1_234_567_890)
+                    .unwrap()
+                    .code()
+            );
+        }
+
+        // 4. Legacy v1.6.3 vault (user_version == 2, no credential_totp table) upgrades cleanly.
+        {
+            let mut v = super::Vault::create(&legacy_path, master).unwrap();
+            v.save(&super::Credential {
+                title: "LegacyOnly".into(),
+                ..Default::default()
+            })
+            .unwrap();
+            v.conn.execute_batch("DROP TABLE credential_totp").unwrap();
+        }
+        super::Vault::verify_master(&legacy_path, master).unwrap();
+        {
+            let mut v = super::Vault::open(&legacy_path, master).unwrap();
+            v.check().unwrap();
+            let items = v.list().unwrap();
+            assert_eq!(items.len(), 1);
+            assert!(!items[0].has_totp());
+            assert!(v.totp(items[0].id).unwrap().is_none());
+            v.save_with_totp(
+                &v.get(items[0].id).unwrap(),
+                &super::TotpChange::Set(cfg.clone_config()),
+            )
+            .unwrap();
+            assert_eq!(v.totp_digits(items[0].id).unwrap(), Some(8));
+        }
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn encrypted_lifecycle() {
         super::storage_self_check().unwrap();
     }
