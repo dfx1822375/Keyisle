@@ -89,17 +89,19 @@ unsafe fn read_u64_clipboard(format: u32) -> Option<u64> {
     if format == 0 {
         return None;
     }
-    let handle = GetClipboardData(format);
-    if handle.is_null() || GlobalSize(handle) < size_of::<u64>() {
-        return None;
+    unsafe {
+        let handle = GetClipboardData(format);
+        if handle.is_null() || GlobalSize(handle) < size_of::<u64>() {
+            return None;
+        }
+        let ptr = GlobalLock(handle);
+        if ptr.is_null() {
+            return None;
+        }
+        let value = std::ptr::read_unaligned(ptr.cast::<u64>());
+        let _ = GlobalUnlock(handle);
+        Some(value)
     }
-    let ptr = GlobalLock(handle);
-    if ptr.is_null() {
-        return None;
-    }
-    let value = *ptr.cast::<u64>();
-    let _ = GlobalUnlock(handle);
-    Some(value)
 }
 
 fn set_dword_clipboard(format: u32, value: u32) -> bool {
