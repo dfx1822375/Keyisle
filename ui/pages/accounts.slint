@@ -54,6 +54,7 @@ export component AccountsPage inherits GlassBackdrop {
     in-out property <int> tag-index;
     in-out property <bool> show-target-location;
     in-out property <FillAction> next-action: FillAction.password;
+    private property <bool> allow-accepted-fill: false;
 
     out property <float> list-left: results.absolute-position.x / 1px;
     out property <float> list-top: results.absolute-position.y / 1px;
@@ -215,21 +216,33 @@ export component AccountsPage inherits GlassBackdrop {
                             return accept;
                         }
                         if (event.text == Key.Return) {
+                            root.allow-accepted-fill = false;
                             if (search.composing) { return reject; }
-                            if (event.modifiers.alt && !root.compact && !root.account-batch) { root.view-entry(); return accept; }
-                            if (event.modifiers.alt && root.compact && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.meta) {
-                                if (!event.repeat && root.can-fill && !root.busy && !root.ui-blocked) {
+                            if (event.repeat) { return accept; }
+                            if (event.modifiers.alt && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.meta) {
+                                if (!root.compact && !root.account-batch) { root.view-entry(); return accept; }
+                                if (root.compact && root.can-fill && !root.busy && !root.ui-blocked) {
                                     root.fill(FillAction.totp);
                                 }
                                 return accept;
                             }
-                            if (event.modifiers.alt || event.modifiers.meta) { return accept; }
+                            if (event.modifiers.alt || event.modifiers.meta || (event.modifiers.control && event.modifiers.shift)) {
+                                return accept;
+                            }
                             root.next-action = event.modifiers.control ? FillAction.username : event.modifiers.shift ? FillAction.both : FillAction.password;
+                            root.allow-accepted-fill = true;
                         }
                         return reject;
                     }
-                    edited => { root.search-changed(); }
-                    accepted => { if (root.can-fill && !root.busy && !root.ui-blocked) { root.fill(root.next-action); } }
+                    edited => { root.allow-accepted-fill = false; root.search-changed(); }
+                    accepted => {
+                        if (root.allow-accepted-fill && !search.composing && root.can-fill && !root.busy && !root.ui-blocked) {
+                            root.allow-accepted-fill = false;
+                            root.fill(root.next-action);
+                        } else {
+                            root.allow-accepted-fill = false;
+                        }
+                    }
                 }
                 if !root.compact: Rectangle {
                     height: Theme.control-height;
