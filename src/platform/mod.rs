@@ -19,15 +19,11 @@ use windows_sys::Win32::{
             DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
         },
         Gdi::{
-            ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+            GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
             MONITORINFO, MonitorFromRect, MonitorFromWindow,
         },
     },
     System::{
-        DataExchange::{
-            CloseClipboard, EmptyClipboard, GetClipboardSequenceNumber, OpenClipboard,
-            RegisterClipboardFormatW, SetClipboardData,
-        },
         Diagnostics::Debug::{
             SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX, SetErrorMode,
         },
@@ -35,10 +31,9 @@ use windows_sys::Win32::{
             GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32,
             SetDefaultDllDirectories,
         },
-        Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
         RemoteDesktop::*,
         SystemInformation::GetTickCount,
-        Threading::{AttachThreadInput, CreateMutexW, GetCurrentProcessId, GetCurrentThreadId},
+        Threading::{CreateMutexW, GetCurrentProcessId, GetCurrentThreadId},
     },
     UI::{
         Controls::MARGINS,
@@ -48,9 +43,16 @@ use windows_sys::Win32::{
         WindowsAndMessaging::*,
     },
 };
-use zeroize::{Zeroize, Zeroizing};
 
 use windows_password_manager::shortcut::Shortcut;
+
+mod clipboard;
+mod dpapi;
+mod input;
+
+pub use clipboard::{clear_clipboard_if_matches, copy_protected_text};
+pub use dpapi::{clear_session_token, load_session_token, save_session_token};
+pub use input::{Target, trigger_keys_released};
 
 const POPUP_ESCAPE: u32 = WM_APP + 7;
 const WATCH_POPUP: u32 = WM_APP + 8;
@@ -116,103 +118,6 @@ pub fn set_max_hover_callback(callback: impl Fn(usize, bool) + Send + 'static) {
     *MAX_HOVER_CALLBACK.lock().unwrap() = Some(Box::new(callback));
 }
 
-fn set_dword_clipboard(format: u32, value: u32) -> bool {
-    if format == 0 {
-        return false;
-    }
-    unsafe {
-        let memory = GlobalAlloc(GMEM_MOVEABLE, size_of::<u32>());
-        if memory.is_null() {
-            return false;
-        }
-        let ptr = GlobalLock(memory);
-        if ptr.is_null() {
-            let _ = GlobalFree(memory);
-            return false;
-        }
-        *ptr.cast::<u32>() = value;
-        let _ = GlobalUnlock(memory);
-        if SetClipboardData(format, memory).is_null() {
-            let _ = GlobalFree(memory);
-            return false;
-        }
-        true
-    }
-}
-
-/// Writes text to the clipboard excluded from Windows Clipboard History and cloud sync.
-pub fn copy_protected_text(owner: usize, text: &str) -> Result<u32, String> {
-    const CF_UNICODETEXT_ID: u32 = 13;
-    if text.is_empty() || text.len() > 65536 {
-        return Err("无可复制的有效内容。".into());
-    }
-    unsafe {
-        let mut opened = false;
-        for _ in 0..4 {
-            if OpenClipboard(owner as HWND) != 0 {
-                opened = true;
-                break;
-            }
-            thread::sleep(Duration::from_millis(15));
-        }
-        if !opened {
-            return Err("剪贴板正被其他程序占用，请稍后重试。".into());
-        }
-        let result = (|| {
-            if EmptyClipboard() == 0 {
-                return Err("无法清空系统剪贴板。".into());
-            }
-            let exclude = RegisterClipboardFormatW(
-                wide("ExcludeClipboardContentFromMonitorProcessing").as_ptr(),
-            );
-            let history = RegisterClipboardFormatW(wide("CanIncludeInClipboardHistory").as_ptr());
-            let cloud = RegisterClipboardFormatW(wide("CanUploadToCloudClipboard").as_ptr());
-            if !set_dword_clipboard(exclude, 1)
-                || !set_dword_clipboard(history, 0)
-                || !set_dword_clipboard(cloud, 0)
-            {
-                return Err("无法阻止剪贴板历史或云同步，已取消复制。".into());
-            }
-            let mut units: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
-            let byte_len = units.len() * size_of::<u16>();
-            let memory = GlobalAlloc(GMEM_MOVEABLE, byte_len);
-            if memory.is_null() {
-                units.zeroize();
-                return Err("无法分配剪贴板内存。".into());
-            }
-            let ptr = GlobalLock(memory);
-            if ptr.is_null() {
-                units.zeroize();
-                let _ = GlobalFree(memory);
-                return Err("无法写入剪贴板内存。".into());
-            }
-            std::ptr::copy_nonoverlapping(units.as_ptr(), ptr.cast::<u16>(), units.len());
-            let _ = GlobalUnlock(memory);
-            units.zeroize();
-            if SetClipboardData(CF_UNICODETEXT_ID, memory).is_null() {
-                let _ = GlobalFree(memory);
-                return Err("写入系统剪贴板失败。".into());
-            }
-            Ok(GetClipboardSequenceNumber())
-        })();
-        let _ = CloseClipboard();
-        result
-    }
-}
-
-pub fn clear_clipboard_if_matches(expected_sequence: u32) -> bool {
-    unsafe {
-        if expected_sequence == 0 || GetClipboardSequenceNumber() != expected_sequence {
-            return true;
-        }
-        if OpenClipboard(null_mut()) == 0 {
-            return false;
-        }
-        let cleared = GetClipboardSequenceNumber() != expected_sequence || EmptyClipboard() != 0;
-        let _ = CloseClipboard();
-        cleared
-    }
-}
 thread_local! {
     static ESCAPE_WINDOW: Cell<usize> = const { Cell::new(0) };
     static ESCAPE_POPUP: Cell<usize> = const { Cell::new(0) };
@@ -317,317 +222,11 @@ const IDLE_TIMER: usize = 2;
 const OPEN: usize = 1;
 const EXIT: usize = 2;
 
-fn wide(text: &str) -> Vec<u16> {
+pub(super) fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
-fn failure(action: &str) -> String {
+pub(super) fn failure(action: &str) -> String {
     format!("{action}（Windows 错误 {}）", unsafe { GetLastError() })
-}
-
-#[derive(Clone, Copy)]
-pub struct Target {
-    window: usize,
-    focus: usize,
-    process: u32,
-    thread: u32,
-    captured: Instant,
-    location: Option<(i32, i32, bool)>,
-}
-
-impl Target {
-    pub fn capture() -> Option<Self> {
-        unsafe {
-            let window = GetForegroundWindow();
-            let mut process = 0;
-            let thread = GetWindowThreadProcessId(window, &mut process);
-            if window.is_null() || thread == 0 || process == GetCurrentProcessId() {
-                return None;
-            }
-            let mut info: GUITHREADINFO = zeroed();
-            info.cbSize = size_of::<GUITHREADINFO>() as u32;
-            if GetGUIThreadInfo(thread, &mut info) == 0 || info.hwndFocus.is_null() {
-                return None;
-            }
-            let mut point: POINT = zeroed();
-            let caret = !info.hwndCaret.is_null() && info.rcCaret.bottom > info.rcCaret.top;
-            let location = if caret {
-                point.x = info.rcCaret.left;
-                point.y = info.rcCaret.top;
-                (ClientToScreen(info.hwndCaret, &mut point) != 0)
-                    .then_some((point.x, point.y, true))
-            } else {
-                (GetCursorPos(&mut point) != 0).then_some((point.x, point.y, false))
-            };
-            Some(Self {
-                location,
-                window: window as usize,
-                focus: info.hwndFocus as usize,
-                process,
-                thread,
-                captured: Instant::now(),
-            })
-        }
-    }
-
-    pub fn application_key(&self) -> Option<String> {
-        unsafe {
-            use windows_sys::Win32::System::Threading::{
-                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-            };
-            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, self.process);
-            if process.is_null() {
-                return None;
-            }
-            let mut path = [0u16; 32768];
-            let mut length = path.len() as u32;
-            let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut length);
-            CloseHandle(process);
-            if ok == 0 {
-                return None;
-            }
-            let path = String::from_utf16_lossy(&path[..length as usize]);
-            std::path::Path::new(&path)
-                .file_name()
-                .map(|name| name.to_string_lossy().to_lowercase())
-        }
-    }
-    pub fn app_name(&self) -> String {
-        unsafe {
-            use windows_sys::Win32::System::Threading::{
-                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-            };
-            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, self.process);
-            if process.is_null() {
-                return "目标应用".into();
-            }
-            let mut path = [0u16; 32768];
-            let mut length = path.len() as u32;
-            let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut length);
-            CloseHandle(process);
-            if ok == 0 {
-                return "目标应用".into();
-            }
-            let path = String::from_utf16_lossy(&path[..length as usize]);
-            let name = std::path::Path::new(&path)
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy();
-            match name.to_ascii_lowercase().as_str() {
-                "chrome" => "Chrome".into(),
-                "atrust" => "aTrust".into(),
-                _ => name.chars().filter(|c| !c.is_control()).take(48).collect(),
-            }
-        }
-    }
-
-    pub fn window_title(&self) -> String {
-        let mut title = [0u16; 1024];
-        let len =
-            unsafe { GetWindowTextW(self.window as HWND, title.as_mut_ptr(), title.len() as i32) };
-        String::from_utf16_lossy(&title[..len.max(0) as usize])
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect()
-    }
-
-    pub fn description(&self, title: &str) -> String {
-        let stripped = windows_password_manager::search::strip_browser_suffix(title);
-        let display: String = stripped.chars().take(160).collect();
-        if display.is_empty() {
-            format!("填充至 {}", self.app_name())
-        } else {
-            format!("{} · {}", self.app_name(), display)
-        }
-    }
-
-    pub fn location_source(&self) -> &'static str {
-        match self.location {
-            Some((_, _, true)) => "原输入框",
-            Some((_, _, false)) => "原窗口 · 鼠标位置",
-            None => "原窗口 · 无光标位置",
-        }
-    }
-
-    pub fn location_details(&self) -> (&'static str, String, &'static str) {
-        match self.location {
-            Some((x, y, true)) => ("输入光标位置 ", format!("({x}, {y})"), " · 原输入框"),
-            Some((x, y, false)) => ("呼出时鼠标 ", format!("({x}, {y})"), " · 已记录原输入窗口"),
-            None => ("已记录原输入窗口；当前位置不可读取", String::new(), ""),
-        }
-    }
-
-    pub(crate) fn validate(&self) -> Result<(), String> {
-        if self.captured.elapsed() > Duration::from_secs(60) {
-            return Err("目标已过期，请重新点击输入框并按快捷键。".into());
-        }
-        unsafe {
-            let mut process = 0;
-            let thread = GetWindowThreadProcessId(self.window as HWND, &mut process);
-            if IsWindow(self.window as HWND) == 0
-                || IsWindow(self.focus as HWND) == 0
-                || process != self.process
-                || thread != self.thread
-            {
-                return Err("目标窗口已关闭或发生变化，已取消填充。".into());
-            }
-        }
-        Ok(())
-    }
-
-    pub fn restore(&self) -> Result<(), String> {
-        self.validate()?;
-        unsafe {
-            if IsIconic(self.window as HWND) != 0 || SetForegroundWindow(self.window as HWND) == 0 {
-                return Err("无法恢复原窗口，请重新定位输入框后再试。".into());
-            }
-            // Foreground activation across input queues is asynchronous; wait before checking focus.
-            let mut response = 0;
-            if SendMessageTimeoutW(
-                self.window as HWND,
-                WM_NULL,
-                0,
-                0,
-                SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
-                250,
-                &mut response,
-            ) == 0
-            {
-                return Err("目标应用暂未响应，已取消填充。请重新点击输入框后重试。".into());
-            }
-            self.verify_foreground()?;
-            let mut info: GUITHREADINFO = zeroed();
-            info.cbSize = size_of::<GUITHREADINFO>() as u32;
-            if GetGUIThreadInfo(self.thread, &mut info) != 0
-                && info.hwndFocus as usize == self.focus
-            {
-                return Ok(());
-            }
-            let current = GetCurrentThreadId();
-            if AttachThreadInput(current, self.thread, 1) == 0 {
-                return Err(failure("无法恢复原输入框的焦点"));
-            }
-            // SetFocus requires attached input queues when the saved control belongs to another thread.
-            SetFocus(self.focus as HWND);
-            let focused = GetGUIThreadInfo(self.thread, &mut info) != 0
-                && info.hwndFocus as usize == self.focus;
-            let detached = AttachThreadInput(current, self.thread, 0) != 0;
-            if !focused || !detached {
-                return Err("无法恢复原输入框的焦点，已取消填充。".into());
-            }
-        }
-        Ok(())
-    }
-
-    pub fn verify_foreground(&self) -> Result<(), String> {
-        self.validate()?;
-        if !is_foreground(self.window) {
-            return Err("填充期间目标窗口已切换，已取消后续输入。".into());
-        }
-        Ok(())
-    }
-
-    pub fn after_tab(&self) -> Result<Option<Self>, String> {
-        self.verify_foreground()?;
-        let next = Self::capture().ok_or("无法确认切换后的输入框，已取消密码填充。")?;
-        if next.window != self.window || next.process != self.process || next.thread != self.thread
-        {
-            return Err("切换后的输入框不属于原窗口，已取消密码填充。".into());
-        }
-        unsafe {
-            if next.focus != self.window && IsChild(self.window as HWND, next.focus as HWND) == 0 {
-                return Err("切换后的输入框不属于原窗口，已取消密码填充。".into());
-            }
-        }
-        if next.focus == self.focus {
-            unsafe {
-                let mut class = [0u16; 256];
-                let len = GetClassNameW(self.focus as HWND, class.as_mut_ptr(), class.len() as i32);
-                if len == 0 {
-                    return Err("无法识别输入框，已取消密码填充。".into());
-                }
-                // Native edit fields have separate HWNDs; wait for Tab before sending a password.
-                if String::from_utf16_lossy(&class[..len as usize])
-                    .to_lowercase()
-                    .contains("edit")
-                {
-                    return Ok(None);
-                }
-            }
-        }
-        Ok(Some(Self {
-            focus: next.focus,
-            ..*self
-        }))
-    }
-
-    pub fn fill(&self, units: &[windows_password_manager::InputUnit]) -> Result<(), String> {
-        self.verify_foreground()?;
-        unsafe {
-            let mut info: GUITHREADINFO = zeroed();
-            info.cbSize = size_of::<GUITHREADINFO>() as u32;
-            if GetForegroundWindow() as usize != self.window
-                || GetGUIThreadInfo(self.thread, &mut info) == 0
-                || info.hwndFocus as usize != self.focus
-            {
-                return Err("输入焦点已变化，已取消填充。请重新点击目标输入框。".into());
-            }
-            if !trigger_keys_released() {
-                return Err("检测到按键仍被按下，已取消填充。".into());
-            }
-            // shortcut: browser fields can share one HWND; require a new hotkey if the page changes.
-            let mut inputs = Vec::with_capacity(units.len() * 2);
-            for unit in units {
-                let (virtual_key, scan, base_flags) = match unit {
-                    windows_password_manager::InputUnit::Unicode(unit) => {
-                        (0, *unit, KEYEVENTF_UNICODE)
-                    }
-                    windows_password_manager::InputUnit::Tab => (VK_TAB, 0, 0),
-                };
-                for flags in [base_flags, base_flags | KEYEVENTF_KEYUP] {
-                    inputs.push(INPUT {
-                        r#type: INPUT_KEYBOARD,
-                        Anonymous: INPUT_0 {
-                            ki: KEYBDINPUT {
-                                wVk: virtual_key,
-                                wScan: scan,
-                                dwFlags: flags,
-                                time: 0,
-                                dwExtraInfo: 0,
-                            },
-                        },
-                    });
-                }
-            }
-            // Never retry a partial send; the caller separates fields around an intentional Tab.
-            let sent = SendInput(
-                inputs.len() as u32,
-                inputs.as_ptr(),
-                size_of::<INPUT>() as i32,
-            );
-            let expected = inputs.len() as u32;
-            std::slice::from_raw_parts_mut(
-                inputs.as_mut_ptr().cast::<u8>(),
-                inputs.len() * size_of::<INPUT>(),
-            )
-            .zeroize();
-            if sent != expected {
-                return Err(
-                    "输入未完整发送，可能被目标软件或权限阻止。请检查输入框；不会自动重试。".into(),
-                );
-            }
-        }
-        Ok(())
-    }
-}
-
-pub fn trigger_keys_released() -> bool {
-    [
-        VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN, VK_RETURN, VK_TAB, VK_LBUTTON, VK_RBUTTON,
-    ]
-    .into_iter()
-    .chain(0x30..=0x5a)
-    .chain(0x70..=0x87)
-    .all(|key| unsafe { GetAsyncKeyState(key as i32) >= 0 })
 }
 
 pub fn is_foreground(window: usize) -> bool {
@@ -657,7 +256,7 @@ pub fn present_popup(window: usize, target: Option<Target>, reposition: bool) ->
             ((style | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW) as isize,
         );
         let monitor = MonitorFromWindow(
-            target.map(|t| t.window as HWND).unwrap_or(hwnd),
+            target.map(|t| t.window_handle() as HWND).unwrap_or(hwnd),
             MONITOR_DEFAULTTONEAREST,
         );
         let mut info: MONITORINFO = zeroed();
@@ -2192,145 +1791,3 @@ pub fn restore_window_layout(
     }
 }
 
-const SESSION_TOKEN_ENTROPY: &[u8] = b"Keyisle.StayUnlocked.v1";
-
-pub fn save_session_token(
-    root: &std::path::Path,
-    vault_path: &std::path::Path,
-    master: &str,
-) -> Result<(), String> {
-    use windows_sys::Win32::Security::Cryptography::{
-        CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData,
-    };
-    let path_str = vault_path.to_str().ok_or("无法保存当前密码库的登录缓存。")?;
-    let path_bytes = path_str.as_bytes();
-    let master_bytes = master.as_bytes();
-    let Ok(path_len) = u32::try_from(path_bytes.len()) else {
-        return Err("密码库路径过长，无法缓存登录状态。".into());
-    };
-    let mut plain = Zeroizing::new(Vec::with_capacity(4 + path_bytes.len() + master_bytes.len()));
-    plain.extend_from_slice(&path_len.to_le_bytes());
-    plain.extend_from_slice(path_bytes);
-    plain.extend_from_slice(master_bytes);
-
-    let mut entropy = SESSION_TOKEN_ENTROPY.to_vec();
-    let in_blob = CRYPT_INTEGER_BLOB {
-        cbData: u32::try_from(plain.len()).map_err(|_| "主密码过长，无法缓存登录状态。")?,
-        pbData: plain.as_mut_ptr(),
-    };
-    let entropy_blob = CRYPT_INTEGER_BLOB {
-        cbData: entropy.len() as u32,
-        pbData: entropy.as_mut_ptr(),
-    };
-    let mut out_blob = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: null_mut(),
-    };
-    let encrypted = unsafe {
-        if CryptProtectData(
-            &in_blob,
-            null_mut(),
-            &entropy_blob,
-            null_mut(),
-            null_mut(),
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut out_blob,
-        ) == 0
-            || out_blob.pbData.is_null()
-        {
-            return Err("无法使用 Windows DPAPI 加密登录缓存。".into());
-        }
-        let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
-        let bytes = slice.to_vec();
-        let _ = LocalFree(out_blob.pbData.cast());
-        bytes
-    };
-    let target = root.join(windows_password_manager::settings::SESSION_TOKEN_FILE);
-    if let Ok(meta) = std::fs::symlink_metadata(&target)
-        && !meta.file_type().is_file()
-    {
-        return Err("登录缓存路径无效，拒绝写入。".into());
-    }
-    let temp = root.join(windows_password_manager::settings::SESSION_TOKEN_TEMP);
-    std::fs::write(&temp, &encrypted)
-        .and_then(|_| std::fs::rename(&temp, &target))
-        .map_err(|_| "无法写入本机登录缓存。".into())
-}
-
-pub fn load_session_token(
-    root: &std::path::Path,
-    expected_vault_path: &std::path::Path,
-) -> Option<Zeroizing<String>> {
-    use std::io::Read;
-    use windows_sys::Win32::Security::Cryptography::{
-        CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptUnprotectData,
-    };
-    let target = root.join(windows_password_manager::settings::SESSION_TOKEN_FILE);
-    let meta = std::fs::symlink_metadata(&target).ok()?;
-    if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > 65536 {
-        return None;
-    }
-    let mut encrypted = Vec::new();
-    std::fs::File::open(&target)
-        .ok()?
-        .take(65537)
-        .read_to_end(&mut encrypted)
-        .ok()?;
-    if encrypted.is_empty() || encrypted.len() > 65536 {
-        return None;
-    }
-    let mut entropy = SESSION_TOKEN_ENTROPY.to_vec();
-    let in_blob = CRYPT_INTEGER_BLOB {
-        cbData: encrypted.len() as u32,
-        pbData: encrypted.as_mut_ptr(),
-    };
-    let entropy_blob = CRYPT_INTEGER_BLOB {
-        cbData: entropy.len() as u32,
-        pbData: entropy.as_mut_ptr(),
-    };
-    let mut out_blob = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: null_mut(),
-    };
-    let plain = unsafe {
-        if CryptUnprotectData(
-            &in_blob,
-            null_mut(),
-            &entropy_blob,
-            null_mut(),
-            null_mut(),
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut out_blob,
-        ) == 0
-            || out_blob.pbData.is_null()
-        {
-            return None;
-        }
-        let slice = std::slice::from_raw_parts_mut(out_blob.pbData, out_blob.cbData as usize);
-        let copy = Zeroizing::new(slice.to_vec());
-        slice.zeroize();
-        let _ = LocalFree(out_blob.pbData.cast());
-        copy
-    };
-    if plain.len() < 5 {
-        return None;
-    }
-    let path_len = u32::from_le_bytes([plain[0], plain[1], plain[2], plain[3]]) as usize;
-    if 4 + path_len >= plain.len() {
-        return None;
-    }
-    let stored_path = std::str::from_utf8(&plain[4..4 + path_len]).ok()?;
-    if stored_path != expected_vault_path.to_str()? {
-        return None;
-    }
-    let master = std::str::from_utf8(&plain[4 + path_len..]).ok()?;
-    if master.is_empty() {
-        return None;
-    }
-    Some(Zeroizing::new(master.to_owned()))
-}
-
-pub fn clear_session_token(root: &std::path::Path) {
-    let _ = std::fs::remove_file(root.join(windows_password_manager::settings::SESSION_TOKEN_FILE));
-    let _ = std::fs::remove_file(root.join(windows_password_manager::settings::SESSION_TOKEN_TEMP));
-}
