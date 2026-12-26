@@ -17,7 +17,7 @@ mod input;
 mod tray;
 mod window;
 
-pub use clipboard::{clear_clipboard_if_matches, copy_protected_text};
+pub use clipboard::{ClipboardToken, clear_clipboard_if_matches, copy_protected_text};
 pub use dialogs::{FileDialog, begin_hello, choose_path, finish_hello, open_web_url, show_error};
 pub use dpapi::{clear_session_token, load_session_token, save_session_token};
 pub use input::{Target, trigger_keys_released};

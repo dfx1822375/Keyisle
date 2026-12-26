@@ -1,4 +1,4 @@
-use crate::platform::{self, Target};
+use crate::platform::{self, ClipboardToken, Target};
 use crate::wallpaper;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -611,18 +611,27 @@ pub(super) struct UpdateController {
     pub(super) pending_launch: Option<PreparedUpdate>,
 }
 
-pub(super) fn schedule_clipboard_clear(seq: &Rc<Cell<u32>>, timer: &Rc<Timer>, delay: Duration) {
+pub(super) fn schedule_clipboard_clear(
+    token: &Rc<Cell<ClipboardToken>>,
+    timer: &Rc<Timer>,
+    delay: Duration,
+) {
     timer.stop();
-    if delay.is_zero() && platform::clear_clipboard_if_matches(seq.get()) {
-        seq.set(0);
+    if !token.get().is_valid() {
         return;
     }
-    let seq = seq.clone();
+    if delay.is_zero() && platform::clear_clipboard_if_matches(token.get()) {
+        token.set(ClipboardToken::default());
+        return;
+    }
+    let token = token.clone();
     let timer_weak = Rc::downgrade(timer);
     let deadline = Instant::now() + delay;
     timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
-        if Instant::now() >= deadline && platform::clear_clipboard_if_matches(seq.get()) {
-            seq.set(0);
+        if !token.get().is_valid()
+            || (Instant::now() >= deadline && platform::clear_clipboard_if_matches(token.get()))
+        {
+            token.set(ClipboardToken::default());
             if let Some(timer) = timer_weak.upgrade() {
                 timer.stop();
             }

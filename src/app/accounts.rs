@@ -174,7 +174,7 @@ pub(super) fn bind_entries(
     ui: &AppWindow,
     state: &Rc<RefCell<State>>,
     clock: &Arc<LockClock>,
-    clipboard_seq: &Rc<Cell<u32>>,
+    clipboard_token: &Rc<Cell<platform::ClipboardToken>>,
     clipboard_timer: &Rc<Timer>,
 ) {
     {
@@ -327,7 +327,7 @@ pub(super) fn bind_entries(
     for copy_secret in [false, true] {
         let weak = ui.as_weak();
         let state = state.clone();
-        let seq_cell = clipboard_seq.clone();
+        let token_cell = clipboard_token.clone();
         let timer_ref = clipboard_timer.clone();
         let handler = move || {
             let Some(ui) = weak.upgrade() else {
@@ -356,13 +356,22 @@ pub(super) fn bind_entries(
                 window_id(&ui).and_then(|owner| platform::copy_protected_text(owner, &value))
             });
             match result {
-                Ok(seq) => {
-                    seq_cell.set(seq);
-                    schedule_clipboard_clear(&seq_cell, &timer_ref, Duration::from_secs(15));
+                Ok(Some(token)) => {
+                    token_cell.set(token);
+                    schedule_clipboard_clear(&token_cell, &timer_ref, Duration::from_secs(15));
                     let label = if copy_secret { "密码" } else { "用户名" };
                     success(
                         &ui,
                         format!("已临时复制{label}（已排除剪贴板历史，15 秒后或锁库自动清除）。"),
+                    );
+                }
+                Ok(None) => {
+                    token_cell.set(platform::ClipboardToken::default());
+                    timer_ref.stop();
+                    let label = if copy_secret { "密码" } else { "用户名" };
+                    success(
+                        &ui,
+                        format!("已复制{label}（剪贴板已被其他程序更新或占用，无法保证自动清除）。"),
                     );
                 }
                 Err(message) => ui.set_status(message.into()),
