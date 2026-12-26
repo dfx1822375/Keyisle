@@ -405,7 +405,7 @@ fn refresh(ui: &AppWindow, state: &mut State) {
     for ((_, _, title_score), record) in ranked {
         state.matches.push(record.id);
         let username = if record.sensitive {
-            "使用前需验证".to_string()
+            "用户名已隐藏".to_string()
         } else {
             record.username
         };
@@ -726,7 +726,7 @@ fn authorize(ui: &AppWindow, state: &mut State, action: ProtectedAction) -> bool
             return false;
         }
     };
-    if !sensitive {
+    if !sensitive || action.allows_session_fill(ui.get_session_fill(), platform::session_unlocked) {
         state.grant = None;
         return true;
     }
@@ -1992,6 +1992,7 @@ fn bind(
             ui.set_screen_protection_choice(screen_protection);
             ui.set_lock_on_system_events_choice(lock_on_system_events);
             ui.set_stay_unlocked_choice(stay_unlocked);
+            ui.set_session_fill_choice(ui.get_session_fill());
             ui.set_auto_update_choice(auto_update);
             ui.invoke_reset_wallpaper_draft();
             ui.invoke_mark_settings_saved();
@@ -3076,6 +3077,7 @@ pub fn run() -> Result<(), String> {
         windows_password_manager::settings::load_lock_on_system_events(&root)?
     };
     clock.set_lock_on_system_events(lock_on_system_events);
+    let session_fill = !reset_boot && settings::load_session_fill(&root);
     let stay_unlocked = Rc::new(Cell::new(if reset_boot {
         false
     } else {
@@ -3165,6 +3167,8 @@ pub fn run() -> Result<(), String> {
         ui.set_screen_protection_choice(screen_protection.get());
         ui.set_lock_on_system_events_choice(lock_on_system_events);
         ui.set_stay_unlocked_choice(stay_unlocked.get());
+        ui.set_session_fill(session_fill);
+        ui.set_session_fill_choice(session_fill);
         ui.set_auto_update_choice(auto_update.get());
         ui.invoke_apply_appearance();
         let weak = ui.as_weak();
@@ -4239,6 +4243,7 @@ pub fn run() -> Result<(), String> {
             let appearance = ui.get_appearance_choice();
             let protect_screen = ui.get_screen_protection_choice();
             let lock_system_events = ui.get_lock_on_system_events_choice();
+            let session_fill_choice = ui.get_session_fill_choice();
             let stay_unlocked_choice = ui.get_stay_unlocked_choice();
             let check_updates = ui.get_auto_update_choice();
             let backup_directory = ui.get_backup_directory_choice();
@@ -4281,6 +4286,7 @@ pub fn run() -> Result<(), String> {
                         &root,
                         stay_unlocked_choice,
                     )?;
+                    settings::save_session_fill(&root, session_fill_choice)?;
                     if stay_unlocked_choice {
                         let s = session.borrow();
                         if let Some(master) = s.master_key.as_ref() {
@@ -4331,6 +4337,7 @@ pub fn run() -> Result<(), String> {
                         window.set_screen_protection_choice(protect_screen);
                         window.set_lock_on_system_events_choice(lock_system_events);
                         window.set_stay_unlocked_choice(stay_unlocked_choice);
+                        window.set_session_fill(session_fill_choice);
                         window.set_auto_update_choice(check_updates);
                         if wallpaper_changed {
                             if wallpaper_preview.size().width == 0 {

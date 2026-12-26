@@ -10,11 +10,14 @@ pub const WALLPAPER_TEMP: &str = "wallpaper.tmp";
 pub const WALLPAPER_LIMIT: u64 = 10 * 1024 * 1024;
 pub const SESSION_TOKEN_FILE: &str = "session-token.bin";
 pub const SESSION_TOKEN_TEMP: &str = "session-token.tmp";
-const FILES: [&str; 12] = [
+pub const SESSION_FILL: &str = "session-fill.txt";
+pub const SESSION_FILL_TEMP: &str = "session-fill.tmp";
+const FILES: [&str; 13] = [
     "shortcut.txt",
     "lock-settings.txt",
     "lock-on-system-events.txt",
     "stay-unlocked.txt",
+    SESSION_FILL,
     "launch-settings.txt",
     "theme.txt",
     "theme-palette.txt",
@@ -233,6 +236,20 @@ pub fn save_stay_unlocked(root: &Path, enabled: bool) -> Result<(), String> {
     fs::write(&temp, value).map_err(|_| "无法写入退出后保持登录设置。")?;
     fs::rename(temp, root.join("stay-unlocked.txt"))
         .map_err(|_| "无法保存退出后保持登录设置。".into())
+}
+
+// A missing, malformed or unreadable preference must never opt the user in.
+pub fn load_session_fill(root: &Path) -> bool {
+    let path = root.join(SESSION_FILL);
+    fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() == 2)
+        && fs::read(path).is_ok_and(|bytes| bytes == b"1\n")
+}
+
+pub fn save_session_fill(root: &Path, enabled: bool) -> Result<(), String> {
+    let temp = root.join(SESSION_FILL_TEMP);
+    fs::write(&temp, if enabled { "1\n" } else { "0\n" })
+        .and_then(|_| fs::rename(temp, root.join(SESSION_FILL)))
+        .map_err(|_| "无法保存敏感项快填设置。".into())
 }
 
 pub struct Snapshot {
@@ -518,11 +535,19 @@ fn lock_on_system_events_and_stay_unlocked_round_trip_and_roll_back() {
     assert!(load_lock_on_system_events(&root).unwrap());
     assert!(!load_stay_unlocked(&root).unwrap());
     let snap = Snapshot::capture(&root, false).unwrap();
+    assert!(!load_session_fill(&root));
+    save_session_fill(&root, true).unwrap();
+    assert!(load_session_fill(&root));
     save_lock_on_system_events(&root, false).unwrap();
     save_stay_unlocked(&root, true).unwrap();
     assert!(!load_lock_on_system_events(&root).unwrap());
     assert!(load_stay_unlocked(&root).unwrap());
     snap.restore().unwrap();
+    assert!(!root.join(SESSION_FILL).exists());
+    fs::write(root.join(SESSION_FILL), "1?").unwrap();
+    assert!(!load_session_fill(&root));
+    save_session_fill(&root, false).unwrap();
+    assert!(!load_session_fill(&root));
     assert!(load_lock_on_system_events(&root).unwrap());
     assert!(!load_stay_unlocked(&root).unwrap());
     fs::write(root.join("lock-on-system-events.txt"), "maybe").unwrap();

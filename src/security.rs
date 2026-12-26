@@ -210,6 +210,10 @@ pub enum ProtectedAction {
     Fill(i64, FillMode),
 }
 impl ProtectedAction {
+    pub fn allows_session_fill(self, enabled: bool, unlocked: impl FnOnce() -> bool) -> bool {
+        enabled && matches!(self, Self::Fill(..)) && unlocked()
+    }
+
     pub fn record(self) -> Option<i64> {
         match self {
             Self::View(id) | Self::Edit(id) | Self::Fill(id, _) => Some(id),
@@ -324,6 +328,22 @@ pub fn generate_password(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn session_reuse_only_authorizes_fills() {
+        for mode in [FillMode::Username, FillMode::Password, FillMode::Both] {
+            let fill = ProtectedAction::Fill(1, mode);
+            assert!(!fill.allows_session_fill(false, || panic!()));
+            assert!(!fill.allows_session_fill(true, || false));
+            assert!(fill.allows_session_fill(true, || true));
+        }
+        for action in [
+            ProtectedAction::View(1),
+            ProtectedAction::Edit(1),
+            ProtectedAction::Delete(1),
+        ] {
+            assert!(!action.allows_session_fill(true, || panic!()));
+        }
+    }
     use super::*;
     #[test]
     fn password_attempts_cool_down_and_success_resets_the_count() {

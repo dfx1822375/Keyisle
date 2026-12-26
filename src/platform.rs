@@ -59,6 +59,37 @@ static NATIVE_WINDOW: AtomicUsize = AtomicUsize::new(0);
 static MAX_HOVER_HWND: AtomicUsize = AtomicUsize::new(0);
 static MAX_HOVER_CALLBACK: Mutex<Option<Box<dyn Fn(usize, bool) + Send>>> = Mutex::new(None);
 
+pub fn session_unlocked() -> bool {
+    unsafe {
+        let mut buffer = null_mut();
+        let mut bytes = 0;
+        if WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut buffer,
+            &mut bytes,
+        ) == 0
+            || buffer.is_null()
+        {
+            return false;
+        }
+        // Only level 1 reports the session's connection and lock states.
+        let unlocked = if bytes as usize >= size_of::<WTSINFOEXW>() {
+            let info = &*buffer.cast::<WTSINFOEXW>();
+            info.Level == 1 && {
+                let session = &info.Data.WTSInfoExLevel1;
+                session.SessionState == WTSActive
+                    && session.SessionFlags == WTS_SESSIONSTATE_UNLOCK as i32
+            }
+        } else {
+            false
+        };
+        WTSFreeMemory(buffer.cast());
+        unlocked
+    }
+}
+
 pub fn harden_process() {
     unsafe {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);

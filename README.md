@@ -84,7 +84,7 @@ Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+A
 | **Vault Encryption** | Local SQLCipher database; master password requires at least 10 characters and cannot be recovered if forgotten |
 | **Credential Input** | Unicode simulated keystrokes with zero clipboard usage; elevated apps and secure desktops may reject simulated input |
 | **Protected Copy** | Excluded from Windows Clipboard History and cleared after 15 seconds or when the vault locks |
-| **Sensitive Entries** | Scoped to a single action; Windows account passwords are collected by the system prompt and never stored |
+| **Sensitive Entries** | Verification is required by default. In Settings → Security, you can skip verification for Quick Fill only while both Windows and the vault are unlocked. Anyone using your session could fill a password into a plain text field. Lock the vault before stepping away. |
 | **Capture & Session Lock** | Optional `WDA_EXCLUDEFROMCAPTURE`; Windows lock, sleep, session disconnect, and idle timeout lock automatically |
 | **Backup & Reset** | Auto-backup before edits and CSV imports; factory reset clears managed files while preserving external exports (not secure erasure) |
 | **Update Integrity** | Embedded public key verifies ECDSA P-256 signed `update.json`, version monotonicity, and installer SHA-256 |

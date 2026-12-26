@@ -208,7 +208,7 @@ export component AppWindow inherits Window {
     private property <string> settings-saved;
     private property <string> settings-draft: root.appearance-choice + "|" + root.theme-choice + "|"
         + root.timeout-index + "|" + root.idle-source-index + "|" + (root.screen-protection-choice ? "1" : "0")
-        + "|" + (root.lock-on-system-events-choice ? "1" : "0") + "|" + (root.stay-unlocked-choice ? "1" : "0")
+        + "|" + (root.lock-on-system-events-choice ? "1" : "0") + "|" + (root.stay-unlocked-choice ? "1" : "0") + "|" + (root.session-fill-choice ? "1" : "0")
         + "|" + (root.start-at-logon ? "1" : "0") + "|" + (root.start-in-tray ? "1" : "0")
         + "|" + (root.auto-update-choice ? "1" : "0") + "|" + root.shortcut-input + "|" + root.backup-directory-choice;
     public function mark-settings-saved() { root.settings-saved = root.settings-draft; }
@@ -219,6 +219,8 @@ export component AppWindow inherits Window {
     in-out property <bool> screen-protection-choice;
     in-out property <bool> lock-on-system-events-choice: true;
     in-out property <bool> stay-unlocked-choice;
+    in-out property <bool> session-fill;
+    in-out property <bool> session-fill-choice;
     in-out property <bool> auto-update-choice: true;
     in-out property <string> backup-directory-choice;
     in property <string> backup-directory-label;
@@ -1112,7 +1114,7 @@ export component AppWindow inherits Window {
                                         CheckBox { text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                                     }
                                 }
-                                CheckBox { enabled: !root.ui-blocked; text: "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
+                                CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
                             }
                         }
                         SectionCard {
@@ -1492,6 +1494,8 @@ export component AppWindow inherits Window {
                                 }
                                 CheckBox { text: "窗口防截屏保护（阻止截图与录屏软件捕获界面）"; checked <=> root.screen-protection-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                                 CheckBox { text: "锁屏、睡眠或切换会话时立即锁定"; checked <=> root.lock-on-system-events-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                                CheckBox { text: "敏感项快填复用 Windows 已解锁会话"; checked <=> root.session-fill-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                                Text { text: "Windows 和密码库均已解锁时，快填免验证。其他人也可将密码填入明文框，离开前请锁库。"; font-size: 12px; wrap: word-wrap; color: root.session-fill-choice ? Theme.warning : Theme.muted; }
                                 CheckBox { text: "退出程序后保持登录（下次启动免输主密码）"; checked <=> root.stay-unlocked-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                                 Text { text: "保持登录会使用当前 Windows 用户的 DPAPI 加密缓存解锁密钥；手动锁定、空闲锁库或修改主密码时会自动清除缓存。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
                             }
