@@ -1,0 +1,165 @@
+import { LineEdit, TextEdit, CheckBox } from "std-widgets.slint";
+import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, FormScrollView, GlassComboBox } from "../components.slint";
+
+export component EditorPage inherits GlassBackdrop {
+    in property <int> focus-request;
+    changed focus-request => { if (self.visible) { edit-name-input.focus(); } }
+    in property <bool> edit-is-new;
+    in property <bool> ui-blocked;
+    in property <int> secret-serial;
+    in property <bool> session-fill;
+    in property <[string]> edit-categories;
+    in property <[string]> edit-tag-options;
+    in property <string> status;
+    in property <bool> status-success;
+    in-out property <string> edit-title;
+    in-out property <string> edit-user;
+    in-out property <string> edit-password;
+    in-out property <string> edit-category;
+    in-out property <int> edit-category-choice;
+    in-out property <int> edit-tag-choice;
+    in-out property <string> edit-tags;
+    in-out property <string> edit-url;
+    in-out property <string> edit-notes;
+    in-out property <bool> edit-sensitive;
+    in-out property <bool> edit-dirty;
+    in-out property <int> generator-length-choice;
+    in-out property <bool> generator-symbols;
+    callback activity();
+    callback generate-password();
+    callback append-edit-tag(string);
+    callback save-entry();
+    callback cancel-edit();
+
+    accessible-role: groupbox; accessible-label: "账号编辑表单";
+    VerticalLayout {
+        padding: 16px; spacing: 10px;
+        PageHeading {
+            padding-right: 116px;
+            icon: @image-url("../../assets/icons/edit.svg");
+            title: "账号信息";
+            description: root.edit-is-new ? "填写并加密保存至本地密码库。" : "保存前会自动生成加密备份。";
+        }
+        editor-view := FormScrollView {
+            vertical-stretch: 1; content-width: self.visible-width;
+            VerticalLayout {
+                spacing: 10px;
+                padding-right: editor-view.scrollbar-gutter;
+                SectionCard {
+                    VerticalLayout {
+                        padding: 14px; spacing: 6px;
+                        Text { text: "登录凭据"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                        Text { text: "名称"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        edit-name-input := LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-title; placeholder-text: "例如：企业邮箱 / GitHub"; edited => { root.edit-dirty = true; root.activity(); } }
+                        Text { text: "用户名"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-user; placeholder-text: "登录账号、邮箱或手机号"; edited => { root.edit-dirty = true; root.activity(); } }
+                        Text { text: "密码"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            SecretField {
+                                horizontal-stretch: 1;
+                                enabled: !root.ui-blocked;
+                                text <=> root.edit-password;
+                                mask-serial: root.secret-serial;
+                                placeholder-text: "账号密码";
+                                edited => { root.edit-dirty = true; root.activity(); }
+                            }
+                            Button {
+                                icon: @image-url("../../assets/icons/sparkles.svg");
+                                text: "生成密码";
+                                label-padding: 11px;
+                                enabled: !root.ui-blocked;
+                                clicked => { root.generate-password(); }
+                            }
+                        }
+                        SectionCard {
+                            specular: false;
+                            background: Theme.glass-card-muted; border-color: Theme.glass-line-subtle; border-radius: 10px; height: 44px;
+                            HorizontalLayout {
+                                padding: 4px; padding-left: 10px; spacing: 10px; alignment: start;
+                                Text { text: "生成选项"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                GlassComboBox {
+                                    width: 94px; horizontal-stretch: 0; height: Theme.control-height;
+                                    model: ["12 位", "16 位", "20 位"];
+                                    label: "生成密码长度";
+                                    current-index <=> root.generator-length-choice;
+                                    enabled: !root.ui-blocked;
+                                    selected(value) => { root.activity(); }
+                                }
+                                CheckBox { text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                            }
+                        }
+                        CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
+                    }
+                }
+                SectionCard {
+                    VerticalLayout {
+                        padding: 14px; spacing: 6px;
+                        Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                alignment: start;
+                                Text { text: "分类"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-category; placeholder-text: "例如：工作 / 内网"; edited => { root.edit-dirty = true; root.activity(); } }
+                                if root.edit-categories.length > 1: GlassComboBox {
+                                    height: Theme.control-height;
+                                    label: "选择已有分类";
+                                    model: root.edit-categories;
+                                    current-index <=> root.edit-category-choice;
+                                    enabled: !root.ui-blocked;
+                                    selected(value) => {
+                                        if (self.current-index > 0) { root.edit-category = value; root.edit-dirty = true; root.activity(); }
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                alignment: start;
+                                Text { text: "标签（逗号分隔）"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-tags; placeholder-text: "例如：客户端，VPN"; edited => { root.edit-dirty = true; root.activity(); } }
+                                if root.edit-tag-options.length > 1: HorizontalLayout {
+                                    spacing: 6px;
+                                    tag-picker := GlassComboBox {
+                                        height: Theme.control-height;
+                                        min-width: 0px;
+                                        horizontal-stretch: 1;
+                                        label: "添加已有标签";
+                                        model: root.edit-tag-options;
+                                        current-index <=> root.edit-tag-choice;
+                                        enabled: !root.ui-blocked;
+                                        selected(value) => { root.activity(); }
+                                    }
+                                    Button {
+                                        text: "添加标签";
+                                        label-padding: 8px;
+                                        enabled: !root.ui-blocked && tag-picker.current-index > 0;
+                                        clicked => { root.append-edit-tag(tag-picker.current-value); root.edit-tag-choice = 0; }
+                                    }
+                                }
+                            }
+                        }
+                        Text { text: "网址"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-url; placeholder-text: "https://…（支持搜索命中与详情页打开）"; edited => { root.edit-dirty = true; root.activity(); } }
+                        Text { text: "备注"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        TextEdit { enabled: !root.ui-blocked; text <=> root.edit-notes; height: 78px; edited => { root.edit-dirty = true; root.activity(); } }
+                    }
+                }
+            }
+        }
+        if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
+        SectionCard {
+            border-radius: 12px;
+            HorizontalLayout {
+                padding: 5px; padding-left: 6px; padding-right: 6px;
+                spacing: 8px;
+                alignment: start;
+                Button { text: "保存账号"; label-padding: 18px; enabled: !root.ui-blocked; primary: true; clicked => { root.save-entry(); } }
+                Button { subtle: true; text: "取消编辑"; clicked => { root.cancel-edit(); } }
+            }
+        }
+    }
+}

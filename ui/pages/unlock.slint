@@ -1,0 +1,91 @@
+import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, BrandMark, StrengthHint, StrengthMeter } from "../components.slint";
+
+export component UnlockPage inherits GlassBackdrop {
+    in property <bool> new-vault;
+    in property <bool> update-available;
+    in property <string> update-version;
+    in property <bool> working;
+    in property <int> secret-serial;
+    in property <string> status;
+    in property <bool> status-success;
+    in-out property <string> master;
+    in-out property <string> confirmation;
+    pure callback master-strength-hint(string) -> StrengthHint;
+    callback unlock();
+    callback restore();
+    callback cancel();
+    callback open-about();
+    callback exit-app();
+    public function focus-master() { master-input.focus(); }
+
+    show-wallpaper: false;
+    VerticalLayout {
+        padding: root.new-vault ? 13px : 15px;
+        padding-bottom: 11px;
+        spacing: root.new-vault ? 6px : 8px;
+        HorizontalLayout {
+            spacing: 11px;
+            padding-right: root.compact ? 36px : 82px;
+            BrandMark { width: 36px; height: 36px; border-radius: 10px; y: (parent.height - self.height) / 2; }
+            VerticalLayout {
+                spacing: 2px;
+                alignment: center;
+                horizontal-stretch: 1;
+                PageHeading {
+                    title: root.new-vault ? "创建本地密码库" : "解锁密码库";
+                    description: root.new-vault ? "设置至少 10 个字符的主密码，忘记后无法找回。" : root.update-available ? "发现新版本 v" + root.update-version + " · 可在“关于”中覆盖更新" : "Keyisle · 使用主密码打开本地加密密码库。";
+                }
+                if root.new-vault && !root.compact && root.update-available: Text {
+                    text: "发现新版本 v" + root.update-version + " · 可在“关于”中覆盖更新";
+                    color: Theme.brand; font-size: 11px; overflow: elide;
+                }
+            }
+        }
+        SectionCard {
+            VerticalLayout {
+                padding: root.new-vault ? 9px : 11px;
+                spacing: root.new-vault ? 6px : 8px;
+                master-input := SecretField {
+                    text <=> root.master;
+                    placeholder-text: "主密码";
+                    mask-serial: root.secret-serial;
+                    enabled: !root.working;
+                    accepted => {
+                        if (!root.working) {
+                            if (root.new-vault) { confirm-input.focus(); } else { root.unlock(); }
+                        }
+                    }
+                }
+                if root.new-vault: StrengthMeter { hint: root.master-strength-hint(root.master); }
+                confirm-input := SecretField {
+                    visible: root.new-vault;
+                    height: root.new-vault ? 36px : 0px;
+                    text <=> root.confirmation;
+                    placeholder-text: "再次输入主密码";
+                    mask-serial: root.secret-serial;
+                    enabled: !root.working && root.new-vault;
+                    accepted => { if (!root.working && root.new-vault) { root.unlock(); } }
+                }
+                Button {
+                    text: root.working ? "正在处理…" : root.new-vault ? "创建密码库" : "解锁";
+                    primary: true;
+                    horizontal-stretch: 1;
+                    label-padding: 16px;
+                    enabled: !root.working;
+                    clicked => { root.unlock(); }
+                }
+            }
+        }
+        if root.status != "": StatusBanner { text: root.status; success: root.status-success; compact: true; }
+        Rectangle { vertical-stretch: 1; min-height: 0px; }
+        Rectangle { height: 1px; background: Theme.glass-line-subtle; }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { subtle: true; height: 32px; text: "恢复备份"; label-padding: 12px; enabled: !root.working; clicked => { root.restore(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { subtle: true; height: 32px; text: "收起"; label-padding: 12px; clicked => { root.cancel(); } }
+            if !root.compact: Button { subtle: true; height: 32px; text: "关于"; label-padding: 12px; enabled: !root.working; clicked => { root.open-about(); } }
+            if !root.compact: Button { subtle: true; height: 32px; text: "退出"; label-padding: 12px; clicked => { root.exit-app(); } }
+        }
+    }
+}

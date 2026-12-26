@@ -1,0 +1,24 @@
+import { StrengthHint } from "components.slint";
+
+export { StrengthHint }
+
+export enum FillAction { password, username, both }
+
+export struct EntryRow {
+    title: string,
+    username: string,
+    detail: string,
+    title-rich: styled-text,
+    user-rich: styled-text,
+    detail-rich: styled-text,
+    hint: string,
+    hint-rich: styled-text,
+    sensitive: bool,
+    pinned: bool,
+    initial: string,
+    title-matched: bool,
+    checked: bool,
+}
+
+export struct BackupRow { title: string, date: string, detail: string, checked: bool }
+export struct TargetDetail { prefix: string, coordinates: string, suffix: string }

@@ -1,29 +1,16 @@
-import { LineEdit, ScrollView, TextEdit, CheckBox, Slider, Palette, AboutSlint } from "std-widgets.slint";
+import { LineEdit, ScrollView, CheckBox, Slider, Palette } from "std-widgets.slint";
 
-import { Theme, GlassBackdrop, Surface, SectionCard, PageHeading, ListCaption, KeyHint, SensitiveBadge, PinBadge, MatchBadge, StatusBanner, SegmentedTab, Button, SecretField, BrandMark, ThemeSwatch, WindowControl, StrengthHint, StrengthMeter, ListEmpty, FormScrollView, SearchField, GlassComboBox, FilterComboBox } from "components.slint";
+import { Theme, GlassBackdrop, Surface, SectionCard, PageHeading, ListCaption, KeyHint, SensitiveBadge, PinBadge, MatchBadge, StatusBanner, SegmentedTab, Button, SecretField, BrandMark, ThemeSwatch, WindowControl, StrengthHint, ListEmpty, FormScrollView, SearchField, GlassComboBox, FilterComboBox } from "components.slint";
+import { FillAction, EntryRow, BackupRow, TargetDetail } from "types.slint";
+import { UnlockPage } from "pages/unlock.slint";
+import { EditorPage } from "pages/editor.slint";
+import { VerificationPage } from "pages/verification.slint";
+import { MaintenancePage } from "pages/maintenance.slint";
+import { BackupsPage } from "pages/backups.slint";
+import { DetailsPage } from "pages/details.slint";
+import { AboutPage } from "pages/about.slint";
 
-export { StrengthHint }
-
-export enum FillAction { password, username, both }
-
-export struct EntryRow {
-    title: string,
-    username: string,
-    detail: string,
-    title-rich: styled-text,
-    user-rich: styled-text,
-    detail-rich: styled-text,
-    hint: string,
-    hint-rich: styled-text,
-    sensitive: bool,
-    pinned: bool,
-    initial: string,
-    title-matched: bool,
-    checked: bool,
-}
-
-export struct BackupRow { title: string, date: string, detail: string, checked: bool }
-export struct TargetDetail { prefix: string, coordinates: string, suffix: string }
+export { StrengthHint, FillAction, EntryRow, BackupRow, TargetDetail }
 
 export component AppWindow inherits Window {
     in property <bool> compact;
@@ -424,12 +411,12 @@ export component AppWindow inherits Window {
         if (root.csv-open) {
             root.csv-focus-serial += 1;
         } else if (root.verification-active) {
-            if (root.verify-source == 2) { verification-input.focus(); } else { verification-navigation.focus(); }
+            verification-page.focus-verification();
         } else if (!root.compact && (root.reset-open || root.backups-open || root.maintenance-open
             || root.editing || root.settings-visible || root.about-open || root.details-open)) {
             root.main-focus-serial += 1;
         } else if (root.unlocked) { search.focus-input(); }
-        else { master-input.focus(); }
+        else { unlock-page.focus-master(); }
     }
     forward-focus: keyboard;
     changed selected => {
@@ -970,333 +957,79 @@ export component AppWindow inherits Window {
         }
 
         // ==================== 2. UNLOCK & CREATE VAULT ====================
-        GlassBackdrop {
+        unlock-page := UnlockPage {
             visible: !root.unlocked && !root.reset-open;
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: parent.height;
+            x: 0px; y: 0px;
+            width: parent.width; height: parent.height;
             compact: root.compact;
-            show-wallpaper: false;
-            VerticalLayout {
-                padding: root.new-vault ? 13px : 15px;
-                padding-bottom: 11px;
-                spacing: root.new-vault ? 6px : 8px;
-                HorizontalLayout {
-                    spacing: 11px;
-                    padding-right: root.compact ? 36px : 82px;
-                    BrandMark { width: 36px; height: 36px; border-radius: 10px; y: (parent.height - self.height) / 2; }
-                    VerticalLayout {
-                        spacing: 2px;
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        PageHeading {
-                            title: root.new-vault ? "创建本地密码库" : "解锁密码库";
-                            description: root.new-vault ? "设置至少 10 个字符的主密码，忘记后无法找回。" : root.update-available ? "发现新版本 v" + root.update-version + " · 可在“关于”中覆盖更新" : "Keyisle · 使用主密码打开本地加密密码库。";
-                        }
-                        if root.new-vault && !root.compact && root.update-available: Text {
-                            text: "发现新版本 v" + root.update-version + " · 可在“关于”中覆盖更新";
-                            color: Theme.brand; font-size: 11px; overflow: elide;
-                        }
-                    }
-                }
-                SectionCard {
-                    VerticalLayout {
-                        padding: root.new-vault ? 9px : 11px;
-                        spacing: root.new-vault ? 6px : 8px;
-                        master-input := SecretField {
-                            text <=> root.master;
-                            placeholder-text: "主密码";
-                            mask-serial: root.secret-serial;
-                            enabled: !root.working;
-                            accepted => {
-                                if (!root.working) {
-                                    if (root.new-vault) { confirm-input.focus(); } else { root.unlock(); }
-                                }
-                            }
-                        }
-                        if root.new-vault: StrengthMeter { hint: root.master-strength-hint(root.master); }
-                        confirm-input := SecretField {
-                            visible: root.new-vault;
-                            height: root.new-vault ? 36px : 0px;
-                            text <=> root.confirmation;
-                            placeholder-text: "再次输入主密码";
-                            mask-serial: root.secret-serial;
-                            enabled: !root.working && root.new-vault;
-                            accepted => { if (!root.working && root.new-vault) { root.unlock(); } }
-                        }
-                        Button {
-                            text: root.working ? "正在处理…" : root.new-vault ? "创建密码库" : "解锁";
-                            primary: true;
-                            horizontal-stretch: 1;
-                            label-padding: 16px;
-                            enabled: !root.working;
-                            clicked => { root.unlock(); }
-                        }
-                    }
-                }
-                if root.status != "": StatusBanner { text: root.status; success: root.status-success; compact: true; }
-                Rectangle { vertical-stretch: 1; min-height: 0px; }
-                Rectangle { height: 1px; background: Theme.glass-line-subtle; }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button { subtle: true; height: 32px; text: "恢复备份"; label-padding: 12px; enabled: !root.working; clicked => { root.restore(); } }
-                    Rectangle { horizontal-stretch: 1; }
-                    Button { subtle: true; height: 32px; text: "收起"; label-padding: 12px; clicked => { root.cancel(); } }
-                    if !root.compact: Button { subtle: true; height: 32px; text: "关于"; label-padding: 12px; enabled: !root.working; clicked => { root.open-about(); } }
-                    if !root.compact: Button { subtle: true; height: 32px; text: "退出"; label-padding: 12px; clicked => { root.exit-app(); } }
-                }
-            }
+            new-vault: root.new-vault;
+            update-available: root.update-available;
+            update-version: root.update-version;
+            working: root.working;
+            secret-serial: root.secret-serial;
+            status: root.status;
+            status-success: root.status-success;
+            master <=> root.master;
+            confirmation <=> root.confirmation;
+            master-strength-hint(p) => { root.master-strength-hint(p) }
+            unlock => { root.unlock(); }
+            restore => { root.restore(); }
+            cancel => { root.cancel(); }
+            open-about => { root.open-about(); }
+            exit-app => { root.exit-app(); }
         }
 
         // ==================== 3. ACCOUNT EDITOR ====================
-        if !root.compact: GlassBackdrop {
-            property <int> focus-request: root.main-focus-serial;
-            changed focus-request => { if (self.visible) { edit-name-input.focus(); } }
+        if !root.compact: EditorPage {
+            focus-request: root.main-focus-serial;
             x: 0px; y: 0px;
             width: parent.width; height: parent.height;
             visible: root.unlocked && root.editing && !root.verification-active && !root.settings-open && !root.maintenance-open && !root.backups-open;
-            accessible-role: groupbox; accessible-label: "账号编辑表单";
-            VerticalLayout {
-                padding: 16px; spacing: 10px;
-                PageHeading {
-                    padding-right: 116px;
-                    icon: @image-url("../assets/icons/edit.svg");
-                    title: "账号信息";
-                    description: root.edit-is-new ? "填写并加密保存至本地密码库。" : "保存前会自动生成加密备份。";
-                }
-                editor-view := FormScrollView {
-                    vertical-stretch: 1; content-width: self.visible-width;
-                    VerticalLayout {
-                        spacing: 10px;
-                        padding-right: editor-view.scrollbar-gutter;
-                        SectionCard {
-                            VerticalLayout {
-                                padding: 14px; spacing: 6px;
-                                Text { text: "登录凭据"; color: Theme.ink; font-weight: 700; font-size: 14px; }
-                                Text { text: "名称"; font-size: 12px; font-weight: 600; color: Theme.text; }
-                                edit-name-input := LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-title; placeholder-text: "例如：企业邮箱 / GitHub"; edited => { root.edit-dirty = true; root.activity(); } }
-                                Text { text: "用户名"; font-size: 12px; font-weight: 600; color: Theme.text; }
-                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-user; placeholder-text: "登录账号、邮箱或手机号"; edited => { root.edit-dirty = true; root.activity(); } }
-                                Text { text: "密码"; font-size: 12px; font-weight: 600; color: Theme.text; }
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    SecretField {
-                                        horizontal-stretch: 1;
-                                        enabled: !root.ui-blocked;
-                                        text <=> root.edit-password;
-                                        mask-serial: root.secret-serial;
-                                        placeholder-text: "账号密码";
-                                        edited => { root.edit-dirty = true; root.activity(); }
-                                    }
-                                    Button {
-                                        icon: @image-url("../assets/icons/sparkles.svg");
-                                        text: "生成密码";
-                                        label-padding: 11px;
-                                        enabled: !root.ui-blocked;
-                                        clicked => { root.generate-password(); }
-                                    }
-                                }
-                                SectionCard {
-                                    specular: false;
-                                    background: Theme.glass-card-muted; border-color: Theme.glass-line-subtle; border-radius: 10px; height: 44px;
-                                    HorizontalLayout {
-                                        padding: 4px; padding-left: 10px; spacing: 10px; alignment: start;
-                                        Text { text: "生成选项"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-                                        GlassComboBox {
-                                            width: 94px; horizontal-stretch: 0; height: Theme.control-height;
-                                            model: ["12 位", "16 位", "20 位"];
-                                            label: "生成密码长度";
-                                            current-index <=> root.generator-length-choice;
-                                            enabled: !root.ui-blocked;
-                                            selected(value) => { root.activity(); }
-                                        }
-                                        CheckBox { text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                                    }
-                                }
-                                CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
-                            }
-                        }
-                        SectionCard {
-                            VerticalLayout {
-                                padding: 14px; spacing: 6px;
-                                Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        alignment: start;
-                                        Text { text: "分类"; font-size: 12px; font-weight: 600; color: Theme.text; }
-                                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-category; placeholder-text: "例如：工作 / 内网"; edited => { root.edit-dirty = true; root.activity(); } }
-                                        if root.edit-categories.length > 1: GlassComboBox {
-                                            height: Theme.control-height;
-                                            label: "选择已有分类";
-                                            model: root.edit-categories;
-                                            current-index <=> root.edit-category-choice;
-                                            enabled: !root.ui-blocked;
-                                            selected(value) => {
-                                                if (self.current-index > 0) { root.edit-category = value; root.edit-dirty = true; root.activity(); }
-                                            }
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        alignment: start;
-                                        Text { text: "标签（逗号分隔）"; font-size: 12px; font-weight: 600; color: Theme.text; }
-                                        LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-tags; placeholder-text: "例如：客户端，VPN"; edited => { root.edit-dirty = true; root.activity(); } }
-                                        if root.edit-tag-options.length > 1: HorizontalLayout {
-                                            spacing: 6px;
-                                            tag-picker := GlassComboBox {
-                                                height: Theme.control-height;
-                                                min-width: 0px;
-                                                horizontal-stretch: 1;
-                                                label: "添加已有标签";
-                                                model: root.edit-tag-options;
-                                                current-index <=> root.edit-tag-choice;
-                                                enabled: !root.ui-blocked;
-                                                selected(value) => { root.activity(); }
-                                            }
-                                            Button {
-                                                text: "添加标签";
-                                                label-padding: 8px;
-                                                enabled: !root.ui-blocked && tag-picker.current-index > 0;
-                                                clicked => { root.append-edit-tag(tag-picker.current-value); root.edit-tag-choice = 0; }
-                                            }
-                                        }
-                                    }
-                                }
-                                Text { text: "网址"; font-size: 12px; font-weight: 600; color: Theme.text; }
-                                LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-url; placeholder-text: "https://…（支持搜索命中与详情页打开）"; edited => { root.edit-dirty = true; root.activity(); } }
-                                Text { text: "备注"; font-size: 12px; font-weight: 600; color: Theme.text; }
-                                TextEdit { enabled: !root.ui-blocked; text <=> root.edit-notes; height: 78px; edited => { root.edit-dirty = true; root.activity(); } }
-                            }
-                        }
-                    }
-                }
-                if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
-                SectionCard {
-                    border-radius: 12px;
-                    HorizontalLayout {
-                        padding: 5px; padding-left: 6px; padding-right: 6px;
-                        spacing: 8px;
-                        alignment: start;
-                        Button { text: "保存账号"; label-padding: 18px; enabled: !root.ui-blocked; primary: true; clicked => { root.save-entry(); } }
-                        Button { subtle: true; text: "取消编辑"; clicked => { root.cancel-edit(); } }
-                    }
-                }
-            }
+            edit-is-new: root.edit-is-new;
+            ui-blocked: root.ui-blocked;
+            secret-serial: root.secret-serial;
+            session-fill: root.session-fill;
+            edit-categories: root.edit-categories;
+            edit-tag-options: root.edit-tag-options;
+            status: root.status;
+            status-success: root.status-success;
+            edit-title <=> root.edit-title;
+            edit-user <=> root.edit-user;
+            edit-password <=> root.edit-password;
+            edit-category <=> root.edit-category;
+            edit-category-choice <=> root.edit-category-choice;
+            edit-tag-choice <=> root.edit-tag-choice;
+            edit-tags <=> root.edit-tags;
+            edit-url <=> root.edit-url;
+            edit-notes <=> root.edit-notes;
+            edit-sensitive <=> root.edit-sensitive;
+            edit-dirty <=> root.edit-dirty;
+            generator-length-choice <=> root.generator-length-choice;
+            generator-symbols <=> root.generator-symbols;
+            activity => { root.activity(); }
+            generate-password => { root.generate-password(); }
+            append-edit-tag(tag) => { root.append-edit-tag(tag); }
+            save-entry => { root.save-entry(); }
+            cancel-edit => { root.cancel-edit(); }
         }
 
         // ==================== 4. SENSITIVE ITEM VERIFICATION ====================
-        GlassBackdrop {
+        verification-page := VerificationPage {
             visible: root.unlocked && root.verification-active;
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: parent.height;
+            x: 0px; y: 0px;
+            width: parent.width; height: parent.height;
             compact: root.compact;
-            show-wallpaper: false;
-            verification-navigation := FocusScope {
-                focus-on-click: false;
-                width: parent.width; height: parent.height;
-                capture-key-pressed(event) => {
-                    if (event.text == Key.Tab && !root.working) {
-                        root.verify-master = "";
-                        root.secret-serial += 1;
-                        root.verify-source = Math.mod(root.verify-source + (event.modifiers.shift ? 2 : 1), 3);
-                        root.focus-search(); return accept;
-                    }
-                    if (event.text == Key.Return && root.verify-source != 2 && !root.working) { root.verify-selected(); return accept; }
-                    return reject;
-                }
-                VerticalLayout {
-                    padding: 18px; spacing: 9px;
-                    PageHeading {
-                        padding-right: 76px;
-                        icon: @image-url("../assets/icons/shield.svg");
-                        title: "敏感项验证";
-                    }
-                    SectionCard {
-                        height: 54px;
-                        Rectangle {
-                            x: 0px; y: 10px; width: 3px; height: parent.height - 20px;
-                            border-radius: 1.5px; background: Theme.brand;
-                            accessible-role: none;
-                        }
-                        VerticalLayout {
-                            padding: 9px; padding-left: 14px; spacing: 3px;
-                            Text { text: root.verification-label; font-weight: 600; overflow: elide; color: Theme.ink; }
-                            Text { text: "验证通过后，仅授权上方所列的本次操作。"; font-size: 11.5px; overflow: elide; color: Theme.muted; }
-                        }
-                    }
-                    SectionCard {
-                        specular: false;
-                        background: Theme.glass-track;
-                        border-color: Theme.glass-line;
-                        height: 42px;
-                        border-radius: 11px;
-                        HorizontalLayout {
-                            padding: 4px;
-                            spacing: 4px;
-                            SegmentedTab { text: "Windows 密码"; selected: root.verify-source == 0; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 0; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
-                            SegmentedTab { text: "PIN / Hello"; selected: root.verify-source == 1; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 1; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
-                            SegmentedTab { text: "密码库主密码"; selected: root.verify-source == 2; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 2; root.focus-search(); } }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        alignment: start;
-                        KeyHint { keys: "Tab"; action: "切换方式"; }
-                        KeyHint { keys: "Enter"; action: "验证"; }
-                    }
-                    Rectangle {
-                        height: Theme.control-height;
-                        verification-input := SecretField {
-                            visible: root.verify-source == 2;
-                            text <=> root.verify-master;
-                            mask-serial: root.secret-serial;
-                            placeholder-text: "密码库主密码";
-                            enabled: !root.working;
-                            edited => { root.activity(); }
-                            accepted => { if (!root.working) { root.verify-selected(); } }
-                        }
-                        if root.verify-source != 2: SectionCard {
-                            specular: false;
-                            background: Theme.glass-card-muted;
-                            border-color: Theme.glass-line-subtle;
-                            border-radius: 10px;
-                            HorizontalLayout {
-                                padding-left: 12px; padding-right: 12px;
-                                Text {
-                                    text: "点击下方按钮后，在 Windows 安全窗口验证当前账户身份。";
-                                    color: Theme.muted; font-size: 12px; vertical-alignment: center; wrap: word-wrap;
-                                }
-                            }
-                        }
-                    }
-                    if root.status != "": StatusBanner { text: root.status; success: false; compact: root.compact; }
-                    Rectangle { vertical-stretch: 1; min-height: 0px; }
-                    SectionCard {
-                        border-radius: 12px;
-                        HorizontalLayout {
-                            padding: 5px; padding-left: 6px; padding-right: 6px;
-                            spacing: 8px;
-                            Button { icon: @image-url("../assets/icons/lock.svg"); subtle: true; text: "锁定密码库"; clicked => { root.lock-vault(); } }
-                            Rectangle { horizontal-stretch: 1; }
-                            Button { subtle: true; text: "取消验证"; clicked => { root.cancel-verification(); } }
-                            Button {
-                                text: root.verify-source == 0 ? "打开 Windows 验证" : root.verify-source == 1 ? "Windows PIN / Hello" : "验证主密码";
-                                primary: true;
-                                label-padding: 16px;
-                                enabled: !root.working;
-                                clicked => { root.verify-selected(); }
-                            }
-                        }
-                    }
-                }
-            }
+            working: root.working;
+            verification-label: root.verification-label;
+            status: root.status;
+            verify-source <=> root.verify-source;
+            verify-master <=> root.verify-master;
+            secret-serial <=> root.secret-serial;
+            focus-search => { root.focus-search(); }
+            verify-selected => { root.verify-selected(); }
+            activity => { root.activity(); }
+            lock-vault => { root.lock-vault(); }
+            cancel-verification => { root.cancel-verification(); }
         }
 
         // ==================== 5. SETTINGS ====================
@@ -1606,256 +1339,63 @@ export component AppWindow inherits Window {
         }
 
         // ==================== 6. MASTER PASSWORD & LOCAL BACKUP MAINTENANCE ====================
-        if !root.compact: GlassBackdrop {
-            property <int> focus-request: root.main-focus-serial;
-            changed focus-request => { if (self.visible) { current-master-input.focus(); } }
+        if !root.compact: MaintenancePage {
+            focus-request: root.main-focus-serial;
             x: 0px; y: 0px;
             width: parent.width; height: parent.height;
             visible: root.unlocked && root.maintenance-open && !root.verification-active && !root.backups-open;
-            accessible-role: groupbox; accessible-label: "主密码与本地备份表单";
-            VerticalLayout {
-                padding: 16px; spacing: 10px;
-                PageHeading {
-                    padding-right: 116px;
-                    icon: @image-url("../assets/icons/shield.svg");
-                    title: "主密码与本地备份";
-                    description: "修改主密码并同步加密本地自动备份";
-                }
-                maintenance-view := FormScrollView {
-                    vertical-stretch: 1;
-                    content-width: self.visible-width;
-                    VerticalLayout {
-                        spacing: 10px;
-                        padding-right: maintenance-view.scrollbar-gutter;
-                        SectionCard {
-                            VerticalLayout {
-                                padding: 14px; spacing: 8px;
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    Text { text: "受管本地备份：" + root.backup-count + " 个"; font-weight: 600; color: Theme.ink; vertical-alignment: center; }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    Button { icon: @image-url("../assets/icons/archive.svg"); text: "查看本地备份列表"; enabled: !root.ui-blocked; clicked => { root.open-backups(); } }
-                                }
-                                Text { text: "包含自动备份和升级前备份。外部手动导出及恢复产生的独立旧库不在自动改密范围内。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
-                                if root.inactive-vault-count > 0: Text {
-                                    text: "提示：数据目录中另有 " + root.inactive-vault-count + " 个未激活的独立历史库文件，它们保留各自的原主密码。";
-                                    font-size: 12px;
-                                    wrap: word-wrap;
-                                    color: Theme.warning;
-                                }
-                            }
-                        }
-                        SectionCard {
-                            VerticalLayout {
-                                padding: 14px; spacing: 8px;
-                                Text { text: "当前主密码"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                                current-master-input := SecretField {
-                                    text <=> root.current-master;
-                                    label: "当前主密码";
-                                    mask-serial: root.secret-serial;
-                                    enabled: !root.ui-blocked;
-                                    edited => { root.activity(); }
-                                    accepted => {
-                                        if (!root.ui-blocked) {
-                                            if (root.backups-confirm) { root.clear-backups(); } else { new-master-input.focus(); }
-                                        }
-                                    }
-                                }
-                                Text { text: "新主密码（至少 10 个字符）"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                                new-master-input := SecretField {
-                                    text <=> root.new-master;
-                                    label: "新主密码";
-                                    mask-serial: root.secret-serial;
-                                    enabled: !root.ui-blocked && !root.backups-confirm;
-                                    edited => { root.activity(); }
-                                    accepted => { if (!root.ui-blocked && !root.backups-confirm) { new-confirm-input.focus(); } }
-                                }
-                                StrengthMeter { hint: root.master-strength-hint(root.new-master); }
-                                Text { text: "确认新主密码"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
-                                new-confirm-input := SecretField {
-                                    text <=> root.new-confirmation;
-                                    label: "确认新主密码";
-                                    mask-serial: root.secret-serial;
-                                    enabled: !root.ui-blocked && !root.backups-confirm;
-                                    edited => { root.activity(); }
-                                    accepted => { if (!root.ui-blocked && !root.backups-confirm) { root.change-master(); } }
-                                }
-                                HorizontalLayout {
-                                    alignment: start;
-                                    Button { text: "修改主密码并更新本地备份"; label-padding: 16px; primary: true; enabled: !root.ui-blocked && !root.backups-confirm; clicked => { root.change-master(); } }
-                                }
-                            }
-                        }
-                        SectionCard {
-                            background: root.backups-confirm ? Theme.danger-glass : Theme.glass-card;
-                            border-color: root.backups-confirm ? Theme.danger-line : Theme.glass-line;
-                            VerticalLayout {
-                                padding: 14px; spacing: 8px;
-                                Text { text: root.backups-confirm ? "确认永久删除这 " + root.backup-count + " 个受管本地备份？需验证上方的当前主密码。" : "清除受管备份后，编辑已有账号时仍会生成自动备份。"; font-size: 12px; wrap: word-wrap; color: root.backups-confirm ? Theme.warning : Theme.muted; }
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    alignment: start;
-                                    Button { icon: @image-url("../assets/icons/trash.svg"); danger: true; primary: root.backups-confirm; text: root.backups-confirm ? "确认清除全部本地备份" : "清除全部本地备份"; enabled: !root.ui-blocked && root.backup-count > 0; clicked => { root.clear-backups(); } }
-                                    if root.backups-confirm: Button { text: "取消清除"; clicked => { root.backups-confirm = false; root.status = ""; root.activity(); } }
-                                }
-                            }
-                        }
-                    }
-                }
-                if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
-                SectionCard {
-                    border-radius: 12px;
-                    HorizontalLayout {
-                        padding: 5px; padding-left: 6px; padding-right: 6px;
-                        spacing: 10px;
-                        alignment: start;
-                        Button { subtle: true; text: "返回设置"; enabled: !root.ui-blocked; clicked => { root.close-maintenance(); } }
-                        Rectangle { horizontal-stretch: 1; }
-                        Button { icon: @image-url("../assets/icons/lock.svg"); text: "锁定密码库"; clicked => { root.lock-vault(); } }
-                    }
-                }
-            }
+            ui-blocked: root.ui-blocked;
+            secret-serial: root.secret-serial;
+            backup-count: root.backup-count;
+            inactive-vault-count: root.inactive-vault-count;
+            status <=> root.status;
+            status-success: root.status-success;
+            current-master <=> root.current-master;
+            new-master <=> root.new-master;
+            new-confirmation <=> root.new-confirmation;
+            backups-confirm <=> root.backups-confirm;
+            master-strength-hint(p) => { root.master-strength-hint(p) }
+            open-backups => { root.open-backups(); }
+            activity => { root.activity(); }
+            clear-backups => { root.clear-backups(); }
+            change-master => { root.change-master(); }
+            close-maintenance => { root.close-maintenance(); }
+            lock-vault => { root.lock-vault(); }
         }
 
         // ==================== 7. BACKUP MANAGER ====================
-        if !root.compact: GlassBackdrop {
-            property <int> focus-request: root.main-focus-serial;
-            changed focus-request => {
-                if (self.visible) {
-                    if (root.backup-confirm-mode != 0) { backup-password-input.focus(); } else { backup-navigation.focus(); }
-                }
-            }
-            property <int> scroll-request: root.backup-scroll-serial;
-            changed scroll-request => { if (self.visible) { self.scroll-selection(); } }
-            function scroll-selection() {
-                if (root.selected-backup < 0 || root.backup-rows.length == 0) {
-                    backups-view.content-y = 0px;
-                    return;
-                }
-                if (root.selected-backup * root.backup-row-height < -backups-view.content-y) {
-                    backups-view.content-y = -min(root.selected-backup * root.backup-row-height, max(0px, backups-view.content-height - backups-view.visible-height));
-                } else if (root.selected-backup * root.backup-row-height + root.backup-row-height > -backups-view.content-y + backups-view.visible-height) {
-                    backups-view.content-y = -min(max(0px, root.selected-backup * root.backup-row-height + root.backup-row-height - backups-view.visible-height), max(0px, backups-view.content-height - backups-view.visible-height));
-                }
-
-            }
+        if !root.compact: BackupsPage {
+            focus-request: root.main-focus-serial;
+            scroll-request: root.backup-scroll-serial;
             x: 0px; y: 0px;
             width: parent.width; height: parent.height;
             visible: root.unlocked && root.backups-open && !root.verification-active;
-            accessible-role: groupbox; accessible-label: "本地备份列表表单";
-            backup-navigation := FocusScope {
-                focus-on-click: false;
-                width: parent.width; height: parent.height;
-                VerticalLayout {
-                    padding: 16px; spacing: 10px;
-                    PageHeading {
-                        padding-right: 116px;
-                        icon: @image-url("../assets/icons/archive.svg");
-                        title: "备份管理";
-                        description: "共 " + root.backup-rows.length + " 份 · 恢复为独立副本";
-                    }
-                    Text { text: root.backup-directory-label; font-size: 12px; color: Theme.muted; overflow: elide; }
-                    SectionCard {
-                        border-radius: 12px;
-                        HorizontalLayout {
-                            padding: 5px; padding-left: 6px; padding-right: 6px;
-                            spacing: 8px;
-                            Button { icon: @image-url("../assets/icons/archive.svg"); text: "加密备份"; enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; clicked => { root.backup(); } }
-                            Button { text: "恢复备份"; enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; clicked => { root.restore(); } }
-                            Rectangle { horizontal-stretch: 1; }
-                            Button { text: root.backup-batch ? "退出批量选择" : "批量选择"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0 && (root.backup-batch || root.backup-rows.length > 0); clicked => { root.toggle-backup-batch(); } }
-                            Button { icon: @image-url("../assets/icons/refresh.svg"); subtle: true; text: "刷新备份列表"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0; clicked => { root.refresh-backups(); } }
-                        }
-                    }
-                    SectionCard {
-                        vertical-stretch: 1;
-                        backups-view := ScrollView {
-                            x: 5px; y: 5px;
-                            width: parent.width - 10px; height: parent.height - 10px;
-                            content-width: self.visible-width;
-                            VerticalLayout {
-                                for row[index] in root.backup-rows: Rectangle {
-                                    property <bool> marked: root.backup-batch ? row.checked : index == root.selected-backup;
-                                    height: root.backup-row-height;
-                                    border-radius: 8px;
-                                    background: self.marked ? Theme.selection.with-alpha(Theme.dark ? 0.88 : 0.92) : backup-touch.has-hover ? Theme.glass-control-hover : transparent;
-                                    border-width: self.marked ? 1px : 0px;
-                                    border-color: Theme.selection-line;
-                                    accessible-role: button; accessible-label: (index == root.selected-backup ? "已选择，" : "") + row.title + "，" + row.date + "，" + row.detail;
-                                    accessible-action-default => { if (!root.ui-blocked && root.backup-confirm-mode == 0) { root.selected-backup = index; } }
-                                    if !self.marked: Rectangle { x: 10px; y: parent.height - 1px; width: max(0px, parent.width - 20px); height: 1px; background: Theme.glass-line-subtle; }
-                                    if self.marked: Rectangle { x: 0px; y: 12px; width: 3.5px; height: parent.height - 24px; border-radius: 2px; background: Theme.brand; }
-                                    VerticalLayout {
-                                        padding: 10px; padding-left: root.backup-batch ? 43px : 14px; spacing: 4px;
-                                        Text { text: row.title + "  ·  " + row.date; color: Theme.ink; font-weight: 600; }
-                                        Text { text: row.detail; color: Theme.muted; font-size: 12px; overflow: elide; }
-                                    }
-                                    backup-touch := TouchArea { enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; mouse-cursor: pointer; clicked => { root.selected-backup = index; } }
-                                    if root.backup-batch: CheckBox {
-                                        x: 12px; y: (parent.height - self.height) / 2; width: 24px; height: 24px;
-                                        accessible-label: "选择备份 " + row.detail;
-                                        checked <=> row.checked;
-                                        enabled: !root.ui-blocked && root.backup-confirm-mode == 0;
-                                        toggled => { root.check-backup(index, self.checked); }
-                                        changed has-focus => { if (self.has-focus && root.backup-confirm-mode == 0) { root.selected-backup = index; root.scroll-backup-selected(); } }
-                                    }
-                                }
-                            }
-                        }
-                        if root.backup-rows.length == 0: ListEmpty {
-                            width: parent.width; height: parent.height;
-                            icon: @image-url("../assets/icons/archive.svg");
-                            title: "暂无本地备份";
-                            description: "可创建加密备份。编辑已有账号时也会自动备份。";
-                        }
-                    }
-                    if root.backup-confirm-mode != 0: Text {
-                        text: root.backup-confirm-mode == 1
-                            ? "确认永久删除选中的 " + root.backup-delete-count + " 份备份？请输入当前密码库的主密码。"
-                            : "输入所选备份的主密码。验证通过后切换到独立副本。";
-                        font-size: 12.5px;
-                        wrap: word-wrap;
-                        color: root.backup-confirm-mode == 0 ? Theme.muted : Theme.warning;
-                    }
-                    backup-password-input := SecretField {
-                        visible: root.backup-confirm-mode != 0;
-                        text <=> root.backup-master;
-                        label: "备份操作验证密码";
-                        mask-serial: root.secret-serial;
-                        enabled: !root.ui-blocked;
-                        edited => { root.activity(); }
-                        accepted => {
-                            if (!root.ui-blocked) {
-                                if (root.backup-confirm-mode == 1) { root.delete-backup(); }
-                                else if (root.backup-confirm-mode == 2) { root.restore-backup(); }
-                            }
-                        }
-                    }
-                    if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
-                    SectionCard {
-                        border-radius: 12px;
-                        HorizontalLayout {
-                            padding: 5px; padding-left: 6px; padding-right: 6px;
-                            spacing: 8px;
-                            Button { subtle: true; text: root.settings-open ? "返回设置" : "返回账号列表"; enabled: !root.working; clicked => { root.close-backups(); } }
-                            Rectangle { horizontal-stretch: 1; }
-                            if root.backup-batch && root.backup-confirm-mode == 0: ListCaption { y: (parent.height - self.height) / 2; text: "已选 " + root.backup-checked + " 份备份"; text-color: Theme.muted; background: Theme.glass-control; border-width: 1px; border-color: Theme.glass-line; }
-                            if root.backup-confirm-mode != 0: Button { text: "取消备份操作"; enabled: !root.ui-blocked; clicked => { root.cancel-backup-operation(); root.activity(); } }
-                            Button {
-                                icon: @image-url("../assets/icons/trash.svg");
-                                danger: true; primary: root.backup-confirm-mode == 1;
-                                text: root.backup-confirm-mode == 1
-                                    ? (root.backup-batch ? "确认删除所选备份" : "确认删除此备份")
-                                    : "删除选中备份";
-                                enabled: !root.ui-blocked && root.backup-confirm-mode != 2
-                                    && (root.backup-batch ? root.backup-checked > 0 : root.selected-backup >= 0);
-                                clicked => { root.delete-backup(); }
-                            }
-                            if !root.backup-batch: Button { primary: root.backup-confirm-mode == 2; text: root.backup-confirm-mode == 2 ? "确认恢复此备份" : "恢复选中备份"; enabled: !root.ui-blocked && root.selected-backup >= 0 && root.backup-confirm-mode != 1; clicked => { root.restore-backup(); } }
-                        }
-                    }
-                }
-            }
+            backup-rows: root.backup-rows;
+            backup-row-height: root.backup-row-height;
+            backup-directory-label: root.backup-directory-label;
+            ui-blocked: root.ui-blocked;
+            working: root.working;
+            settings-open: root.settings-open;
+            secret-serial: root.secret-serial;
+            backup-batch: root.backup-batch;
+            backup-checked: root.backup-checked;
+            backup-delete-count: root.backup-delete-count;
+            status: root.status;
+            status-success: root.status-success;
+            selected-backup <=> root.selected-backup;
+            backup-confirm-mode <=> root.backup-confirm-mode;
+            backup-master <=> root.backup-master;
+            backup => { root.backup(); }
+            restore => { root.restore(); }
+            toggle-backup-batch => { root.toggle-backup-batch(); }
+            refresh-backups => { root.refresh-backups(); }
+            check-backup(i, c) => { root.check-backup(i, c); }
+            scroll-backup-selected => { root.scroll-backup-selected(); }
+            activity => { root.activity(); }
+            delete-backup => { root.delete-backup(); }
+            restore-backup => { root.restore-backup(); }
+            close-backups => { root.close-backups(); }
+            cancel-backup-operation => { root.cancel-backup-operation(); }
         }
     }
 
@@ -2135,247 +1675,55 @@ export component AppWindow inherits Window {
     }
 
     // ==================== 11. READ-ONLY ACCOUNT DETAILS ====================
-    if !root.compact: GlassBackdrop {
-        property <int> focus-request: root.main-focus-serial;
-        changed focus-request => { if (self.visible) { details-back.focus(); } }
+    if !root.compact: DetailsPage {
+        focus-request: root.main-focus-serial;
         visible: root.details-open && root.unlocked && !root.verification-active && !root.reset-open;
         width: parent.width; height: parent.height;
-        accessible-role: groupbox; accessible-label: "账号详情";
-        FocusScope {
-            focus-on-click: false;
-            enabled: parent.visible;
-            width: parent.width; height: parent.height;
-            capture-key-pressed(event) => {
-                if (event.modifiers.control && !event.modifiers.shift && event.text == "c") {
-                    if (details-password-input.input-focused) { root.copy-details-password(); return accept; }
-                    if (details-user-input.has-focus) { root.copy-details-user(); return accept; }
-                }
-                return reject;
-            }
-            VerticalLayout {
-                padding: 16px; spacing: 10px;
-                HorizontalLayout {
-                    padding-right: 116px; spacing: 12px;
-                    BrandMark { width: 36px; height: 36px; border-radius: 10px; y: (parent.height - self.height) / 2; }
-                    VerticalLayout {
-                        spacing: 3px;
-                        HorizontalLayout {
-                            spacing: 8px; alignment: start;
-                            Text {
-                                text: root.details-title; font-size: 20px; font-weight: 700; color: Theme.ink; overflow: elide;
-                                min-width: 0px;
-                                accessible-label: root.details-sensitive ? "敏感项 · " + root.details-title : root.details-title;
-                            }
-                            if root.details-sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
-                        }
-                        Text { text: "只读查看 · 临时复制 15 秒后自动清除"; color: Theme.muted; font-size: 12px; }
-                    }
-                }
-                details-view := FormScrollView {
-                    vertical-stretch: 1; content-width: self.visible-width;
-                    VerticalLayout {
-                        spacing: 10px; alignment: start; padding-right: details-view.scrollbar-gutter;
-                        SectionCard {
-                            VerticalLayout {
-                                padding: 14px; spacing: 5px;
-                                Text { text: "登录凭据"; color: Theme.ink; font-weight: 700; font-size: 14px; }
-                                Text { text: "用户名"; color: Theme.text; font-weight: 600; font-size: 12px; }
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    details-user-input := LineEdit { horizontal-stretch: 1; height: Theme.control-height; text: root.details-user; read-only: true; placeholder-text: "未填写"; accessible-label: "详情用户名"; }
-                                    Button { icon: @image-url("../assets/icons/copy.svg"); text: "复制用户名"; label-padding: 10px; enabled: root.details-user != "" && !root.ui-blocked; clicked => { root.copy-details-user(); } }
-                                }
-                                Text { text: "密码"; color: Theme.text; font-weight: 600; font-size: 12px; }
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    details-password-input := SecretField {
-                                        horizontal-stretch: 1; text <=> root.details-password; read-only: true; label: "详情密码";
-                                        placeholder-text: root.details-has-password ? "••••••••" : "未保存密码";
-                                        revealed: root.details-password != ""; can-reveal: root.details-has-password;
-                                        enabled: !root.ui-blocked;
-                                        toggle-reveal(reveal) => { root.reveal-details-password(reveal); }
-                                    }
-                                    Button { icon: @image-url("../assets/icons/copy.svg"); text: "复制密码"; label-padding: 10px; enabled: root.details-has-password && !root.ui-blocked; clicked => { root.copy-details-password(); } }
-                                }
-                            }
-                        }
-                        SectionCard {
-                            VerticalLayout {
-                                padding: 14px; spacing: 5px;
-                                Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "分类"; color: Theme.text; font-weight: 600; font-size: 12px; } LineEdit { height: Theme.control-height; text: root.details-category; read-only: true; placeholder-text: "未填写"; accessible-label: "详情分类"; } }
-                                    VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "标签"; color: Theme.text; font-weight: 600; font-size: 12px; } LineEdit { height: Theme.control-height; text: root.details-tags; read-only: true; placeholder-text: "未填写"; accessible-label: "详情标签"; } }
-                                }
-                                Text { text: "网址"; color: Theme.text; font-weight: 600; font-size: 12px; }
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    LineEdit { horizontal-stretch: 1; height: Theme.control-height; text: root.details-url; read-only: true; placeholder-text: "未填写"; accessible-label: "详情网址"; }
-                                    Button { icon: @image-url("../assets/icons/external.svg"); text: "打开网址"; label-padding: 10px; enabled: root.details-url != "" && !root.ui-blocked; clicked => { root.open-entry-url(); } }
-                                }
-                                Text { text: "备注"; color: Theme.text; font-weight: 600; font-size: 12px; }
-                                TextEdit { text: root.details-notes; read-only: true; height: 92px; placeholder-text: "未填写"; accessible-label: "详情备注"; }
-                            }
-                        }
-                    }
-                }
-                if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
-                SectionCard {
-                    border-radius: 12px;
-                    HorizontalLayout {
-                        padding: 5px; padding-left: 6px; padding-right: 6px;
-                        spacing: 8px; alignment: start;
-                        Button { icon: @image-url("../assets/icons/edit.svg"); text: "编辑此账号"; primary: true; enabled: !root.ui-blocked; clicked => { root.edit-entry(); } }
-                        details-back := Button { subtle: true; text: "返回账号列表"; enabled: !root.ui-blocked; clicked => { root.close-details(); } }
-                    }
-                }
-            }
-        }
+        details-title: root.details-title;
+        details-sensitive: root.details-sensitive;
+        details-user: root.details-user;
+        details-password <=> root.details-password;
+        details-has-password: root.details-has-password;
+        details-category: root.details-category;
+        details-tags: root.details-tags;
+        details-url: root.details-url;
+        details-notes: root.details-notes;
+        ui-blocked: root.ui-blocked;
+        status: root.status;
+        status-success: root.status-success;
+        copy-details-password => { root.copy-details-password(); }
+        copy-details-user => { root.copy-details-user(); }
+        reveal-details-password(r) => { root.reveal-details-password(r); }
+        open-entry-url => { root.open-entry-url(); }
+        edit-entry => { root.edit-entry(); }
+        close-details => { root.close-details(); }
     }
 
     // ==================== 12. ABOUT PAGE ====================
-    if !root.compact: GlassBackdrop {
-        property <int> focus-request: root.main-focus-serial;
-        changed focus-request => { if (self.visible) { about-back.focus(); } }
+    if !root.compact: AboutPage {
+        focus-request: root.main-focus-serial;
         visible: root.about-open;
         width: parent.width; height: parent.height;
-        accessible-role: groupbox; accessible-label: "关于 Keyisle";
-        VerticalLayout {
-            padding: 18px; spacing: 10px;
-            HorizontalLayout {
-                spacing: 12px; padding-right: 80px;
-                BrandMark { width: 44px; height: 44px; border-radius: 13px; }
-                VerticalLayout {
-                    spacing: 3px;
-                    alignment: center;
-                    Text { text: "Keyisle"; font-size: 22px; font-weight: 700; color: Theme.ink; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
-                        Rectangle {
-                            horizontal-stretch: 0;
-                            accessible-role: text; accessible-label: "版本 " + root.app-version;
-                            HorizontalLayout {
-                                spacing: 4px;
-                                Text { text: "版本"; font-size: 12px; color: Theme.muted; accessible-role: none; }
-                                Text { text: root.app-version; font-family: "Consolas"; font-size: 12px; color: Theme.muted; accessible-role: none; }
-                            }
-                        }
-                        Text { text: "· " + root.install-mode-label + " · 密屿"; font-size: 12px; color: Theme.muted; }
-                    }
-                }
-            }
-            SectionCard {
-                VerticalLayout {
-                    padding: 12px; padding-left: 14px; padding-right: 14px; spacing: 3px;
-                    PageHeading {
-                        title: "本地密码库";
-                        description: "账号保存在此电脑上的加密密码库。快捷填充直接输到当前目标。";
-                    }
-                }
-            }
-            SectionCard {
-                VerticalLayout {
-                    padding: 14px; spacing: 8px;
-                    Text {
-                        text: root.update-checking ? "正在检查版本更新…" : root.update-downloading ? "正在下载 Keyisle v" + root.update-version + "…" : root.update-installing ? "校验通过，正在锁库并覆盖安装…" : root.update-status != "" ? root.update-status : root.update-available ? "发现新版本 v" + root.update-version + " · 发布者签名已验证" : "在线更新 · 支持不手动退出直接覆盖升级";
-                        font-size: 13px;
-                        font-weight: 600;
-                        color: root.update-available && !root.update-downloading ? Theme.brand : Theme.ink;
-                        wrap: word-wrap;
-                    }
-                    if root.update-downloading: VerticalLayout {
-                        spacing: 4px;
-                        Rectangle {
-                            height: 6px;
-                            border-radius: 3px;
-                            background: Theme.glass-track;
-                            clip: true;
-                            Rectangle {
-                                x: 0px; y: 0px;
-                                height: parent.height;
-                                width: parent.width * clamp(root.update-progress / 100.0, 0.0, 1.0);
-                                border-radius: 3px;
-                                background: Theme.brand;
-                            }
-                        }
-                        Text { text: root.update-progress-text; font-size: 11.5px; color: Theme.muted; }
-                    }
-                    if root.update-available && root.update-notes != "" && !root.update-downloading: Rectangle {
-                        background: Theme.glass-card-muted;
-                        border-width: 1px; border-color: Theme.glass-line-subtle;
-                        border-radius: 9px;
-                        VerticalLayout {
-                            padding: 8px; padding-left: 10px; padding-right: 10px;
-                            Text { text: root.update-notes; font-size: 12px; color: Theme.text; wrap: word-wrap; max-height: 52px; overflow: elide; }
-                        }
-                    }
-                    if root.update-error != "": Text {
-                        text: root.update-error;
-                        font-size: 12px;
-                        color: Theme.danger;
-                        wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        if root.update-downloading: Button {
-                            text: "取消下载";
-                            enabled: !root.update-canceling;
-                            clicked => { root.cancel-update(); }
-                        }
-                        if !root.update-downloading && root.update-available: Button {
-                            icon: @image-url("../assets/icons/refresh.svg");
-                            text: root.update-installing ? "正在启动升级…" : "下载并覆盖安装";
-                            primary: true;
-                            enabled: !root.update-installing && !root.working;
-                            clicked => { root.install-update(); }
-                        }
-                        if !root.update-downloading && root.update-available: Button {
-                            subtle: true;
-                            text: "重新检查";
-                            enabled: !root.update-checking && !root.update-installing && !root.working;
-                            clicked => { root.check-update(); }
-                        }
-                        if !root.update-downloading && !root.update-available: Button {
-                            icon: @image-url("../assets/icons/refresh.svg");
-                            text: root.update-checking ? "检查中…" : "检查更新";
-                            primary: true;
-                            enabled: !root.update-checking && !root.working;
-                            clicked => { root.check-update(); }
-                        }
-                        if !root.update-downloading: Button {
-                            icon: @image-url("../assets/icons/external.svg");
-                            subtle: true;
-                            text: "打开发布页";
-                            enabled: !root.update-installing;
-                            clicked => { root.open-release-page(); }
-                        }
-                    }
-                }
-            }
-            SectionCard {
-                height: 88px;
-                FocusScope {
-                    width: parent.width; height: parent.height;
-                    accessible-role: button; accessible-label: "Slint 1.18.1，打开项目网站";
-                    key-pressed(event) => { if (event.text == Key.Return || event.text == " ") { root.open-slint-site(); return accept; } return reject; }
-                    Rectangle { background: transparent; border-radius: 12px; border-width: parent.has-focus ? 1.5px : 0px; border-color: Theme.brand; }
-                    AboutSlint { width: parent.width; height: parent.height; }
-                    TouchArea { mouse-cursor: pointer; clicked => { root.open-slint-site(); } }
-                }
-            }
-            Rectangle { vertical-stretch: 1; min-height: 0px; }
-            SectionCard {
-                border-radius: 12px;
-                HorizontalLayout {
-                    padding: 5px; padding-left: 6px; padding-right: 6px;
-                    alignment: start;
-                    about-back := Button { text: "返回"; enabled: !root.update-installing; clicked => { root.close-about(); } }
-                }
-            }
-        }
+        app-version: root.app-version;
+        install-mode-label: root.install-mode-label;
+        update-available: root.update-available;
+        update-version: root.update-version;
+        update-notes: root.update-notes;
+        update-checking: root.update-checking;
+        update-downloading: root.update-downloading;
+        update-canceling: root.update-canceling;
+        update-installing: root.update-installing;
+        update-progress: root.update-progress;
+        update-progress-text: root.update-progress-text;
+        update-status: root.update-status;
+        update-error: root.update-error;
+        working: root.working;
+        cancel-update => { root.cancel-update(); }
+        install-update => { root.install-update(); }
+        check-update => { root.check-update(); }
+        open-release-page => { root.open-release-page(); }
+        open-slint-site => { root.open-slint-site(); }
+        close-about => { root.close-about(); }
     }
 
     // ==================== 13. CUSTOM WINDOW CAPTION CONTROLS ====================

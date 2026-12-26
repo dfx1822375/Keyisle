@@ -1,0 +1,167 @@
+import { ScrollView, CheckBox } from "std-widgets.slint";
+import { Theme, GlassBackdrop, SectionCard, PageHeading, ListCaption, StatusBanner, Button, SecretField, ListEmpty } from "../components.slint";
+import { BackupRow } from "../types.slint";
+
+export component BackupsPage inherits GlassBackdrop {
+    in property <int> focus-request;
+    changed focus-request => {
+        if (self.visible) {
+            if (root.backup-confirm-mode != 0) { backup-password-input.focus(); } else { backup-navigation.focus(); }
+        }
+    }
+    in property <int> scroll-request;
+    changed scroll-request => { if (self.visible) { self.scroll-selection(); } }
+    in property <[BackupRow]> backup-rows;
+    in property <length> backup-row-height: 64px;
+    in property <string> backup-directory-label;
+    in property <bool> ui-blocked;
+    in property <bool> working;
+    in property <bool> settings-open;
+    in property <int> secret-serial;
+    in property <bool> backup-batch;
+    in property <int> backup-checked;
+    in property <int> backup-delete-count;
+    in property <string> status;
+    in property <bool> status-success;
+    in-out property <int> selected-backup: -1;
+    in-out property <int> backup-confirm-mode;
+    in-out property <string> backup-master;
+    callback backup();
+    callback restore();
+    callback toggle-backup-batch();
+    callback refresh-backups();
+    callback check-backup(int, bool);
+    callback scroll-backup-selected();
+    callback activity();
+    callback delete-backup();
+    callback restore-backup();
+    callback close-backups();
+    callback cancel-backup-operation();
+
+    accessible-role: groupbox; accessible-label: "本地备份列表表单";
+    function scroll-selection() {
+        if (root.selected-backup < 0 || root.backup-rows.length == 0) {
+            backups-view.content-y = 0px;
+            return;
+        }
+        if (root.selected-backup * root.backup-row-height < -backups-view.content-y) {
+            backups-view.content-y = -min(root.selected-backup * root.backup-row-height, max(0px, backups-view.content-height - backups-view.visible-height));
+        } else if (root.selected-backup * root.backup-row-height + root.backup-row-height > -backups-view.content-y + backups-view.visible-height) {
+            backups-view.content-y = -min(max(0px, root.selected-backup * root.backup-row-height + root.backup-row-height - backups-view.visible-height), max(0px, backups-view.content-height - backups-view.visible-height));
+        }
+
+    }
+    backup-navigation := FocusScope {
+        focus-on-click: false;
+        width: parent.width; height: parent.height;
+        VerticalLayout {
+            padding: 16px; spacing: 10px;
+            PageHeading {
+                padding-right: 116px;
+                icon: @image-url("../../assets/icons/archive.svg");
+                title: "备份管理";
+                description: "共 " + root.backup-rows.length + " 份 · 恢复为独立副本";
+            }
+            Text { text: root.backup-directory-label; font-size: 12px; color: Theme.muted; overflow: elide; }
+            SectionCard {
+                border-radius: 12px;
+                HorizontalLayout {
+                    padding: 5px; padding-left: 6px; padding-right: 6px;
+                    spacing: 8px;
+                    Button { icon: @image-url("../../assets/icons/archive.svg"); text: "加密备份"; enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; clicked => { root.backup(); } }
+                    Button { text: "恢复备份"; enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; clicked => { root.restore(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: root.backup-batch ? "退出批量选择" : "批量选择"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0 && (root.backup-batch || root.backup-rows.length > 0); clicked => { root.toggle-backup-batch(); } }
+                    Button { icon: @image-url("../../assets/icons/refresh.svg"); subtle: true; text: "刷新备份列表"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0; clicked => { root.refresh-backups(); } }
+                }
+            }
+            SectionCard {
+                vertical-stretch: 1;
+                backups-view := ScrollView {
+                    x: 5px; y: 5px;
+                    width: parent.width - 10px; height: parent.height - 10px;
+                    content-width: self.visible-width;
+                    VerticalLayout {
+                        for row[index] in root.backup-rows: Rectangle {
+                            property <bool> marked: root.backup-batch ? row.checked : index == root.selected-backup;
+                            height: root.backup-row-height;
+                            border-radius: 8px;
+                            background: self.marked ? Theme.selection.with-alpha(Theme.dark ? 0.88 : 0.92) : backup-touch.has-hover ? Theme.glass-control-hover : transparent;
+                            border-width: self.marked ? 1px : 0px;
+                            border-color: Theme.selection-line;
+                            accessible-role: button; accessible-label: (index == root.selected-backup ? "已选择，" : "") + row.title + "，" + row.date + "，" + row.detail;
+                            accessible-action-default => { if (!root.ui-blocked && root.backup-confirm-mode == 0) { root.selected-backup = index; } }
+                            if !self.marked: Rectangle { x: 10px; y: parent.height - 1px; width: max(0px, parent.width - 20px); height: 1px; background: Theme.glass-line-subtle; }
+                            if self.marked: Rectangle { x: 0px; y: 12px; width: 3.5px; height: parent.height - 24px; border-radius: 2px; background: Theme.brand; }
+                            VerticalLayout {
+                                padding: 10px; padding-left: root.backup-batch ? 43px : 14px; spacing: 4px;
+                                Text { text: row.title + "  ·  " + row.date; color: Theme.ink; font-weight: 600; }
+                                Text { text: row.detail; color: Theme.muted; font-size: 12px; overflow: elide; }
+                            }
+                            backup-touch := TouchArea { enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; mouse-cursor: pointer; clicked => { root.selected-backup = index; } }
+                            if root.backup-batch: CheckBox {
+                                x: 12px; y: (parent.height - self.height) / 2; width: 24px; height: 24px;
+                                accessible-label: "选择备份 " + row.detail;
+                                checked <=> row.checked;
+                                enabled: !root.ui-blocked && root.backup-confirm-mode == 0;
+                                toggled => { root.check-backup(index, self.checked); }
+                                changed has-focus => { if (self.has-focus && root.backup-confirm-mode == 0) { root.selected-backup = index; root.scroll-backup-selected(); } }
+                            }
+                        }
+                    }
+                }
+                if root.backup-rows.length == 0: ListEmpty {
+                    width: parent.width; height: parent.height;
+                    icon: @image-url("../../assets/icons/archive.svg");
+                    title: "暂无本地备份";
+                    description: "可创建加密备份。编辑已有账号时也会自动备份。";
+                }
+            }
+            if root.backup-confirm-mode != 0: Text {
+                text: root.backup-confirm-mode == 1
+                    ? "确认永久删除选中的 " + root.backup-delete-count + " 份备份？请输入当前密码库的主密码。"
+                    : "输入所选备份的主密码。验证通过后切换到独立副本。";
+                font-size: 12.5px;
+                wrap: word-wrap;
+                color: root.backup-confirm-mode == 0 ? Theme.muted : Theme.warning;
+            }
+            backup-password-input := SecretField {
+                visible: root.backup-confirm-mode != 0;
+                text <=> root.backup-master;
+                label: "备份操作验证密码";
+                mask-serial: root.secret-serial;
+                enabled: !root.ui-blocked;
+                edited => { root.activity(); }
+                accepted => {
+                    if (!root.ui-blocked) {
+                        if (root.backup-confirm-mode == 1) { root.delete-backup(); }
+                        else if (root.backup-confirm-mode == 2) { root.restore-backup(); }
+                    }
+                }
+            }
+            if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
+            SectionCard {
+                border-radius: 12px;
+                HorizontalLayout {
+                    padding: 5px; padding-left: 6px; padding-right: 6px;
+                    spacing: 8px;
+                    Button { subtle: true; text: root.settings-open ? "返回设置" : "返回账号列表"; enabled: !root.working; clicked => { root.close-backups(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.backup-batch && root.backup-confirm-mode == 0: ListCaption { y: (parent.height - self.height) / 2; text: "已选 " + root.backup-checked + " 份备份"; text-color: Theme.muted; background: Theme.glass-control; border-width: 1px; border-color: Theme.glass-line; }
+                    if root.backup-confirm-mode != 0: Button { text: "取消备份操作"; enabled: !root.ui-blocked; clicked => { root.cancel-backup-operation(); root.activity(); } }
+                    Button {
+                        icon: @image-url("../../assets/icons/trash.svg");
+                        danger: true; primary: root.backup-confirm-mode == 1;
+                        text: root.backup-confirm-mode == 1
+                            ? (root.backup-batch ? "确认删除所选备份" : "确认删除此备份")
+                            : "删除选中备份";
+                        enabled: !root.ui-blocked && root.backup-confirm-mode != 2
+                            && (root.backup-batch ? root.backup-checked > 0 : root.selected-backup >= 0);
+                        clicked => { root.delete-backup(); }
+                    }
+                    if !root.backup-batch: Button { primary: root.backup-confirm-mode == 2; text: root.backup-confirm-mode == 2 ? "确认恢复此备份" : "恢复选中备份"; enabled: !root.ui-blocked && root.selected-backup >= 0 && root.backup-confirm-mode != 1; clicked => { root.restore-backup(); } }
+                }
+            }
+        }
+    }
+}

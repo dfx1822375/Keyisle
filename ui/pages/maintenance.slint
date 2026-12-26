@@ -1,0 +1,127 @@
+import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, StrengthHint, StrengthMeter, FormScrollView } from "../components.slint";
+
+export component MaintenancePage inherits GlassBackdrop {
+    in property <int> focus-request;
+    changed focus-request => { if (self.visible) { current-master-input.focus(); } }
+    in property <bool> ui-blocked;
+    in property <int> secret-serial;
+    in property <int> backup-count;
+    in property <int> inactive-vault-count;
+    in property <bool> status-success;
+    in-out property <string> status;
+    in-out property <string> current-master;
+    in-out property <string> new-master;
+    in-out property <string> new-confirmation;
+    in-out property <bool> backups-confirm;
+    pure callback master-strength-hint(string) -> StrengthHint;
+    callback open-backups();
+    callback activity();
+    callback clear-backups();
+    callback change-master();
+    callback close-maintenance();
+    callback lock-vault();
+
+    accessible-role: groupbox; accessible-label: "主密码与本地备份表单";
+    VerticalLayout {
+        padding: 16px; spacing: 10px;
+        PageHeading {
+            padding-right: 116px;
+            icon: @image-url("../../assets/icons/shield.svg");
+            title: "主密码与本地备份";
+            description: "修改主密码并同步加密本地自动备份";
+        }
+        maintenance-view := FormScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                spacing: 10px;
+                padding-right: maintenance-view.scrollbar-gutter;
+                SectionCard {
+                    VerticalLayout {
+                        padding: 14px; spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "受管本地备份：" + root.backup-count + " 个"; font-weight: 600; color: Theme.ink; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button { icon: @image-url("../../assets/icons/archive.svg"); text: "查看本地备份列表"; enabled: !root.ui-blocked; clicked => { root.open-backups(); } }
+                        }
+                        Text { text: "包含自动备份和升级前备份。外部手动导出及恢复产生的独立旧库不在自动改密范围内。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
+                        if root.inactive-vault-count > 0: Text {
+                            text: "提示：数据目录中另有 " + root.inactive-vault-count + " 个未激活的独立历史库文件，它们保留各自的原主密码。";
+                            font-size: 12px;
+                            wrap: word-wrap;
+                            color: Theme.warning;
+                        }
+                    }
+                }
+                SectionCard {
+                    VerticalLayout {
+                        padding: 14px; spacing: 8px;
+                        Text { text: "当前主密码"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
+                        current-master-input := SecretField {
+                            text <=> root.current-master;
+                            label: "当前主密码";
+                            mask-serial: root.secret-serial;
+                            enabled: !root.ui-blocked;
+                            edited => { root.activity(); }
+                            accepted => {
+                                if (!root.ui-blocked) {
+                                    if (root.backups-confirm) { root.clear-backups(); } else { new-master-input.focus(); }
+                                }
+                            }
+                        }
+                        Text { text: "新主密码（至少 10 个字符）"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
+                        new-master-input := SecretField {
+                            text <=> root.new-master;
+                            label: "新主密码";
+                            mask-serial: root.secret-serial;
+                            enabled: !root.ui-blocked && !root.backups-confirm;
+                            edited => { root.activity(); }
+                            accepted => { if (!root.ui-blocked && !root.backups-confirm) { new-confirm-input.focus(); } }
+                        }
+                        StrengthMeter { hint: root.master-strength-hint(root.new-master); }
+                        Text { text: "确认新主密码"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
+                        new-confirm-input := SecretField {
+                            text <=> root.new-confirmation;
+                            label: "确认新主密码";
+                            mask-serial: root.secret-serial;
+                            enabled: !root.ui-blocked && !root.backups-confirm;
+                            edited => { root.activity(); }
+                            accepted => { if (!root.ui-blocked && !root.backups-confirm) { root.change-master(); } }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { text: "修改主密码并更新本地备份"; label-padding: 16px; primary: true; enabled: !root.ui-blocked && !root.backups-confirm; clicked => { root.change-master(); } }
+                        }
+                    }
+                }
+                SectionCard {
+                    background: root.backups-confirm ? Theme.danger-glass : Theme.glass-card;
+                    border-color: root.backups-confirm ? Theme.danger-line : Theme.glass-line;
+                    VerticalLayout {
+                        padding: 14px; spacing: 8px;
+                        Text { text: root.backups-confirm ? "确认永久删除这 " + root.backup-count + " 个受管本地备份？需验证上方的当前主密码。" : "清除受管备份后，编辑已有账号时仍会生成自动备份。"; font-size: 12px; wrap: word-wrap; color: root.backups-confirm ? Theme.warning : Theme.muted; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Button { icon: @image-url("../../assets/icons/trash.svg"); danger: true; primary: root.backups-confirm; text: root.backups-confirm ? "确认清除全部本地备份" : "清除全部本地备份"; enabled: !root.ui-blocked && root.backup-count > 0; clicked => { root.clear-backups(); } }
+                            if root.backups-confirm: Button { text: "取消清除"; clicked => { root.backups-confirm = false; root.status = ""; root.activity(); } }
+                        }
+                    }
+                }
+            }
+        }
+        if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
+        SectionCard {
+            border-radius: 12px;
+            HorizontalLayout {
+                padding: 5px; padding-left: 6px; padding-right: 6px;
+                spacing: 10px;
+                alignment: start;
+                Button { subtle: true; text: "返回设置"; enabled: !root.ui-blocked; clicked => { root.close-maintenance(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Button { icon: @image-url("../../assets/icons/lock.svg"); text: "锁定密码库"; clicked => { root.lock-vault(); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,119 @@
+import { Theme, GlassBackdrop, SectionCard, PageHeading, KeyHint, StatusBanner, SegmentedTab, Button, SecretField } from "../components.slint";
+
+export component VerificationPage inherits GlassBackdrop {
+    in property <bool> working;
+    in property <string> verification-label;
+    in property <string> status;
+    in-out property <int> verify-source;
+    in-out property <string> verify-master;
+    in-out property <int> secret-serial;
+    callback focus-search();
+    callback verify-selected();
+    callback activity();
+    callback lock-vault();
+    callback cancel-verification();
+    public function focus-verification() {
+        if (root.verify-source == 2) { verification-input.focus(); } else { verification-navigation.focus(); }
+    }
+
+    show-wallpaper: false;
+    verification-navigation := FocusScope {
+        focus-on-click: false;
+        width: parent.width; height: parent.height;
+        capture-key-pressed(event) => {
+            if (event.text == Key.Tab && !root.working) {
+                root.verify-master = "";
+                root.secret-serial += 1;
+                root.verify-source = Math.mod(root.verify-source + (event.modifiers.shift ? 2 : 1), 3);
+                root.focus-search(); return accept;
+            }
+            if (event.text == Key.Return && root.verify-source != 2 && !root.working) { root.verify-selected(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            padding: 18px; spacing: 9px;
+            PageHeading {
+                padding-right: 76px;
+                icon: @image-url("../../assets/icons/shield.svg");
+                title: "敏感项验证";
+            }
+            SectionCard {
+                height: 54px;
+                Rectangle {
+                    x: 0px; y: 10px; width: 3px; height: parent.height - 20px;
+                    border-radius: 1.5px; background: Theme.brand;
+                    accessible-role: none;
+                }
+                VerticalLayout {
+                    padding: 9px; padding-left: 14px; spacing: 3px;
+                    Text { text: root.verification-label; font-weight: 600; overflow: elide; color: Theme.ink; }
+                    Text { text: "验证通过后，仅授权上方所列的本次操作。"; font-size: 11.5px; overflow: elide; color: Theme.muted; }
+                }
+            }
+            SectionCard {
+                specular: false;
+                background: Theme.glass-track;
+                border-color: Theme.glass-line;
+                height: 42px;
+                border-radius: 11px;
+                HorizontalLayout {
+                    padding: 4px;
+                    spacing: 4px;
+                    SegmentedTab { text: "Windows 密码"; selected: root.verify-source == 0; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 0; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
+                    SegmentedTab { text: "PIN / Hello"; selected: root.verify-source == 1; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 1; root.verify-master = ""; root.secret-serial += 1; root.focus-search(); } }
+                    SegmentedTab { text: "密码库主密码"; selected: root.verify-source == 2; horizontal-stretch: 1; enabled: !root.working; clicked => { root.verify-source = 2; root.focus-search(); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                KeyHint { keys: "Tab"; action: "切换方式"; }
+                KeyHint { keys: "Enter"; action: "验证"; }
+            }
+            Rectangle {
+                height: Theme.control-height;
+                verification-input := SecretField {
+                    visible: root.verify-source == 2;
+                    text <=> root.verify-master;
+                    mask-serial: root.secret-serial;
+                    placeholder-text: "密码库主密码";
+                    enabled: !root.working;
+                    edited => { root.activity(); }
+                    accepted => { if (!root.working) { root.verify-selected(); } }
+                }
+                if root.verify-source != 2: SectionCard {
+                    specular: false;
+                    background: Theme.glass-card-muted;
+                    border-color: Theme.glass-line-subtle;
+                    border-radius: 10px;
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 12px;
+                        Text {
+                            text: "点击下方按钮后，在 Windows 安全窗口验证当前账户身份。";
+                            color: Theme.muted; font-size: 12px; vertical-alignment: center; wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            if root.status != "": StatusBanner { text: root.status; success: false; compact: root.compact; }
+            Rectangle { vertical-stretch: 1; min-height: 0px; }
+            SectionCard {
+                border-radius: 12px;
+                HorizontalLayout {
+                    padding: 5px; padding-left: 6px; padding-right: 6px;
+                    spacing: 8px;
+                    Button { icon: @image-url("../../assets/icons/lock.svg"); subtle: true; text: "锁定密码库"; clicked => { root.lock-vault(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { subtle: true; text: "取消验证"; clicked => { root.cancel-verification(); } }
+                    Button {
+                        text: root.verify-source == 0 ? "打开 Windows 验证" : root.verify-source == 1 ? "Windows PIN / Hello" : "验证主密码";
+                        primary: true;
+                        label-padding: 16px;
+                        enabled: !root.working;
+                        clicked => { root.verify-selected(); }
+                    }
+                }
+            }
+        }
+    }
+}

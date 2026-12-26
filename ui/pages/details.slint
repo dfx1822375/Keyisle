@@ -1,0 +1,118 @@
+import { LineEdit, TextEdit } from "std-widgets.slint";
+import { Theme, GlassBackdrop, SectionCard, SensitiveBadge, StatusBanner, Button, SecretField, BrandMark, FormScrollView } from "../components.slint";
+
+export component DetailsPage inherits GlassBackdrop {
+    in property <int> focus-request;
+    changed focus-request => { if (self.visible) { details-back.focus(); } }
+    in property <string> details-title;
+    in property <bool> details-sensitive;
+    in property <string> details-user;
+    in property <bool> details-has-password;
+    in property <string> details-category;
+    in property <string> details-tags;
+    in property <string> details-url;
+    in property <string> details-notes;
+    in property <bool> ui-blocked;
+    in property <string> status;
+    in property <bool> status-success;
+    in-out property <string> details-password;
+    callback copy-details-password();
+    callback copy-details-user();
+    callback reveal-details-password(bool);
+    callback open-entry-url();
+    callback edit-entry();
+    callback close-details();
+
+    accessible-role: groupbox; accessible-label: "账号详情";
+    FocusScope {
+        focus-on-click: false;
+        enabled: parent.visible;
+        width: parent.width; height: parent.height;
+        capture-key-pressed(event) => {
+            if (event.modifiers.control && !event.modifiers.shift && event.text == "c") {
+                if (details-password-input.input-focused) { root.copy-details-password(); return accept; }
+                if (details-user-input.has-focus) { root.copy-details-user(); return accept; }
+            }
+            return reject;
+        }
+        VerticalLayout {
+            padding: 16px; spacing: 10px;
+            HorizontalLayout {
+                padding-right: 116px; spacing: 12px;
+                BrandMark { width: 36px; height: 36px; border-radius: 10px; y: (parent.height - self.height) / 2; }
+                VerticalLayout {
+                    spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 8px; alignment: start;
+                        Text {
+                            text: root.details-title; font-size: 20px; font-weight: 700; color: Theme.ink; overflow: elide;
+                            min-width: 0px;
+                            accessible-label: root.details-sensitive ? "敏感项 · " + root.details-title : root.details-title;
+                        }
+                        if root.details-sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
+                    }
+                    Text { text: "只读查看 · 临时复制 15 秒后自动清除"; color: Theme.muted; font-size: 12px; }
+                }
+            }
+            details-view := FormScrollView {
+                vertical-stretch: 1; content-width: self.visible-width;
+                VerticalLayout {
+                    spacing: 10px; alignment: start; padding-right: details-view.scrollbar-gutter;
+                    SectionCard {
+                        VerticalLayout {
+                            padding: 14px; spacing: 5px;
+                            Text { text: "登录凭据"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                            Text { text: "用户名"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                details-user-input := LineEdit { horizontal-stretch: 1; height: Theme.control-height; text: root.details-user; read-only: true; placeholder-text: "未填写"; accessible-label: "详情用户名"; }
+                                Button { icon: @image-url("../../assets/icons/copy.svg"); text: "复制用户名"; label-padding: 10px; enabled: root.details-user != "" && !root.ui-blocked; clicked => { root.copy-details-user(); } }
+                            }
+                            Text { text: "密码"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                details-password-input := SecretField {
+                                    horizontal-stretch: 1; text <=> root.details-password; read-only: true; label: "详情密码";
+                                    placeholder-text: root.details-has-password ? "••••••••" : "未保存密码";
+                                    revealed: root.details-password != ""; can-reveal: root.details-has-password;
+                                    enabled: !root.ui-blocked;
+                                    toggle-reveal(reveal) => { root.reveal-details-password(reveal); }
+                                }
+                                Button { icon: @image-url("../../assets/icons/copy.svg"); text: "复制密码"; label-padding: 10px; enabled: root.details-has-password && !root.ui-blocked; clicked => { root.copy-details-password(); } }
+                            }
+                        }
+                    }
+                    SectionCard {
+                        VerticalLayout {
+                            padding: 14px; spacing: 5px;
+                            Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "分类"; color: Theme.text; font-weight: 600; font-size: 12px; } LineEdit { height: Theme.control-height; text: root.details-category; read-only: true; placeholder-text: "未填写"; accessible-label: "详情分类"; } }
+                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "标签"; color: Theme.text; font-weight: 600; font-size: 12px; } LineEdit { height: Theme.control-height; text: root.details-tags; read-only: true; placeholder-text: "未填写"; accessible-label: "详情标签"; } }
+                            }
+                            Text { text: "网址"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                LineEdit { horizontal-stretch: 1; height: Theme.control-height; text: root.details-url; read-only: true; placeholder-text: "未填写"; accessible-label: "详情网址"; }
+                                Button { icon: @image-url("../../assets/icons/external.svg"); text: "打开网址"; label-padding: 10px; enabled: root.details-url != "" && !root.ui-blocked; clicked => { root.open-entry-url(); } }
+                            }
+                            Text { text: "备注"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            TextEdit { text: root.details-notes; read-only: true; height: 92px; placeholder-text: "未填写"; accessible-label: "详情备注"; }
+                        }
+                    }
+                }
+            }
+            if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
+            SectionCard {
+                border-radius: 12px;
+                HorizontalLayout {
+                    padding: 5px; padding-left: 6px; padding-right: 6px;
+                    spacing: 8px; alignment: start;
+                    Button { icon: @image-url("../../assets/icons/edit.svg"); text: "编辑此账号"; primary: true; enabled: !root.ui-blocked; clicked => { root.edit-entry(); } }
+                    details-back := Button { subtle: true; text: "返回账号列表"; enabled: !root.ui-blocked; clicked => { root.close-details(); } }
+                }
+            }
+        }
+    }
+}
