@@ -1,5 +1,5 @@
 use crate::platform::{self, FileDialog};
-use slint::{ComponentHandle, Timer};
+use slint::{ComponentHandle, Timer, TimerMode};
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -11,15 +11,16 @@ use windows_password_manager::{
     csv_import,
     security::{LockClock, ProtectedAction, generate_password},
     session::Session,
-    vault::Credential,
+    totp::{self, TotpConfig},
+    vault::{Credential, TotpChange},
 };
 use zeroize::Zeroizing;
 
 use super::AppWindow;
 use super::state::{
     JobDispatcher, JobResult, State, authorize, available, clear_csv, clear_details, clear_editor,
-    guard_draft, refresh, reset_secret_masks, schedule_clipboard_clear, selected_id, success,
-    window_id,
+    clear_totp_runtime, guard_draft, refresh, reset_secret_masks, schedule_clipboard_clear,
+    selected_id, success, window_id,
 };
 
 pub(super) fn bind_csv(ui: &AppWindow, state: &Rc<RefCell<State>>, jobs: &JobDispatcher) {
@@ -191,6 +192,7 @@ pub(super) fn bind_entries(
             if guard_draft(&ui, 1) {
                 return;
             }
+            clear_totp_runtime(&ui, &mut state.borrow_mut());
             clear_editor(&ui);
             ui.set_edit_is_new(true);
             state.borrow_mut().editing_id = 0;
@@ -199,6 +201,132 @@ pub(super) fn bind_entries(
             ui.set_status("".into());
             ui.set_editing(true);
             ui.invoke_focus_search();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_edit_totp_changed(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.get_editing() || ui.get_ui_blocked() {
+                return;
+            }
+            let raw = Zeroizing::new(ui.get_edit_totp_input().to_string());
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                clear_totp_runtime(&ui, &mut state.borrow_mut());
+                return;
+            }
+            match TotpConfig::parse(trimmed) {
+                Err(message) => {
+                    let mut st = state.borrow_mut();
+                    clear_totp_runtime(&ui, &mut st);
+                    ui.set_edit_totp_error(message.into());
+                }
+                Ok(config) => match totp::generate_now(&config) {
+                    Err(message) => {
+                        let mut st = state.borrow_mut();
+                        clear_totp_runtime(&ui, &mut st);
+                        ui.set_edit_totp_error(message.into());
+                    }
+                    Ok(code) => {
+                        let formatted = code.formatted();
+                        ui.set_edit_totp_error("".into());
+                        ui.set_edit_totp_preview(formatted.as_str().into());
+                        ui.set_edit_totp_remaining(code.remaining() as i32);
+                        ui.set_edit_totp_period(code.period() as i32);
+                        let mut st = state.borrow_mut();
+                        st.totp_config = Some(config);
+                        let weak_tick = weak.clone();
+                        let state_tick = state.clone();
+                        // Refresh editor preview every 1s without resetting the idle-lock clock.
+                        st.totp_timer
+                            .start(TimerMode::Repeated, Duration::from_secs(1), move || {
+                                let Some(ui) = weak_tick.upgrade() else {
+                                    return;
+                                };
+                                let mut st = state_tick.borrow_mut();
+                                if !ui.get_editing()
+                                    || !ui.get_unlocked()
+                                    || ui.get_verification_active()
+                                    || !ui.window().is_visible()
+                                    || ui.window().is_minimized()
+                                {
+                                    clear_totp_runtime(&ui, &mut st);
+                                    return;
+                                }
+                                let Some(cfg) = st.totp_config.as_ref() else {
+                                    st.totp_timer.stop();
+                                    return;
+                                };
+                                match totp::generate_now(cfg) {
+                                    Ok(next) => {
+                                        let formatted = next.formatted();
+                                        ui.set_edit_totp_preview(formatted.as_str().into());
+                                        ui.set_edit_totp_remaining(next.remaining() as i32);
+                                        ui.set_edit_totp_period(next.period() as i32);
+                                    }
+                                    Err(message) => {
+                                        clear_totp_runtime(&ui, &mut st);
+                                        ui.set_edit_totp_error(message.into());
+                                    }
+                                }
+                            });
+                    }
+                },
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_begin_replace_totp(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if !ui.get_editing() || ui.get_ui_blocked() || ui.get_edit_totp_mode() != 1 {
+                return;
+            }
+            let mut st = state.borrow_mut();
+            st.clock.touch();
+            clear_totp_runtime(&ui, &mut st);
+            ui.set_edit_totp_input("".into());
+            ui.set_edit_totp_mode(2);
+            ui.set_edit_dirty(true);
+            reset_secret_masks(&ui);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_mark_remove_totp(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if !ui.get_editing() || ui.get_ui_blocked() || ui.get_edit_totp_mode() != 1 {
+                return;
+            }
+            let mut st = state.borrow_mut();
+            st.clock.touch();
+            clear_totp_runtime(&ui, &mut st);
+            ui.set_edit_totp_input("".into());
+            ui.set_edit_totp_mode(3);
+            ui.set_edit_dirty(true);
+            reset_secret_masks(&ui);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_cancel_totp_change(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if !ui.get_editing() || ui.get_ui_blocked() || ui.get_edit_totp_existing_digits() <= 0 {
+                return;
+            }
+            let mut st = state.borrow_mut();
+            st.clock.touch();
+            clear_totp_runtime(&ui, &mut st);
+            ui.set_edit_totp_input("".into());
+            ui.set_edit_totp_mode(1);
+            reset_secret_masks(&ui);
         });
     }
     {
@@ -440,9 +568,10 @@ pub(super) fn bind_entries(
                 .vault
                 .as_ref()
                 .ok_or("密码库已锁定。".to_string())
-                .and_then(|v| v.get(id));
+                .and_then(|v| Ok((v.get(id)?, v.totp_digits(id)?)));
             match record {
-                Ok(record) => {
+                Ok((record, totp_digits)) => {
+                    clear_totp_runtime(&ui, &mut state);
                     clear_editor(&ui);
                     state.editing_id = record.id;
                     ui.set_edit_sensitive(record.sensitive);
@@ -453,6 +582,13 @@ pub(super) fn bind_entries(
                     ui.set_edit_tags(record.tags.into());
                     ui.set_edit_url(record.url.into());
                     ui.set_edit_notes(record.notes.into());
+                    if let Some(digits) = totp_digits {
+                        ui.set_edit_totp_mode(1);
+                        ui.set_edit_totp_existing_digits(digits as i32);
+                    } else {
+                        ui.set_edit_totp_mode(0);
+                        ui.set_edit_totp_existing_digits(0);
+                    }
                     reset_secret_masks(&ui);
                     ui.set_status("".into());
                     ui.set_edit_is_new(false);
@@ -472,6 +608,7 @@ pub(super) fn bind_entries(
                 if guard_draft(&ui, 1) {
                     return;
                 }
+                clear_totp_runtime(&ui, &mut state.borrow_mut());
                 clear_editor(&ui);
                 state.borrow_mut().editor_verified = None;
                 ui.set_status("".into());
@@ -501,6 +638,36 @@ pub(super) fn bind_entries(
                 notes: ui.get_edit_notes().to_string(),
                 sensitive: ui.get_edit_sensitive(),
             };
+            let totp_mode = ui.get_edit_totp_mode();
+            let raw_totp = Zeroizing::new(ui.get_edit_totp_input().to_string());
+            let totp_change = match totp_mode {
+                1 => Ok(TotpChange::Keep),
+                3 => Ok(TotpChange::Clear),
+                2 => {
+                    let trimmed = raw_totp.trim();
+                    if trimmed.is_empty() {
+                        Err("请输入新的两步验证密钥，或点击「取消更换」保留原配置。".into())
+                    } else {
+                        TotpConfig::parse(trimmed).map(TotpChange::Set)
+                    }
+                }
+                _ => {
+                    let trimmed = raw_totp.trim();
+                    if trimmed.is_empty() {
+                        Ok(TotpChange::Keep)
+                    } else {
+                        TotpConfig::parse(trimmed).map(TotpChange::Set)
+                    }
+                }
+            };
+            let totp_change = match totp_change {
+                Ok(change) => change,
+                Err(message) => {
+                    ui.set_edit_totp_error(message.clone().into());
+                    ui.set_status(message.into());
+                    return;
+                }
+            };
             let result = (|| {
                 let state = state.borrow();
                 let mut session = state.session.borrow_mut();
@@ -520,12 +687,13 @@ pub(super) fn bind_entries(
                     .vault
                     .as_mut()
                     .ok_or("密码库已锁定。".to_string())?
-                    .save(&record)?;
+                    .save_with_totp(&record, &totp_change)?;
                 session.invalidate_cache();
                 Ok::<_, String>(id)
             })();
             match result {
                 Ok(id) => {
+                    clear_totp_runtime(&ui, &mut state.borrow_mut());
                     clear_editor(&ui);
                     state.borrow_mut().editor_verified = None;
                     ui.set_query("".into());

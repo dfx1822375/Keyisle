@@ -79,6 +79,8 @@ fn bind(
         details_id: None,
         matches: Vec::new(),
         pending: None,
+        totp_timer: Timer::default(),
+        totp_config: None,
         editing_id: 0,
         delete_request: 0,
         deleting_ids: Vec::new(),
@@ -158,7 +160,10 @@ fn bind(
             let state = state.clone();
             Timer::single_shot(Duration::ZERO, move || {
                 if let Some(ui) = weak.upgrade() {
-                    state.borrow_mut().minimized_at = Some(Instant::now());
+                    let mut st = state.borrow_mut();
+                    st.minimized_at = Some(Instant::now());
+                    clear_totp_runtime(&ui, &mut st);
+                    reset_secret_masks(&ui);
                     ui.window().set_minimized(true);
                 }
             });
@@ -280,6 +285,7 @@ fn bind(
                 ui.set_settings_open(false);
                 ui.set_about_from_settings(false);
             } else {
+                clear_totp_runtime(&ui, &mut state.borrow_mut());
                 clear_editor(&ui);
                 state.borrow_mut().editor_verified = None;
             }
@@ -739,6 +745,7 @@ pub fn run() -> Result<(), String> {
                         ui.set_target_label("".into());
                         ui.set_target_detail(TargetDetail::default());
                         ui.set_status("密码库已锁定。".into());
+                        clear_totp_runtime(&ui, &mut state);
                         clear_editor(&ui);
                         clear_details(&ui);
                         state.details_id = None;
@@ -936,6 +943,8 @@ pub fn run() -> Result<(), String> {
     main_timer.stop();
     popup_timer.stop();
     popup_watch_timer.stop();
+    clear_totp_runtime(&main, &mut main_state.borrow_mut());
+    clear_totp_runtime(&popup, &mut popup_state.borrow_mut());
     if stay_unlocked.get() {
         let s = session.borrow();
         if s.is_unlocked()

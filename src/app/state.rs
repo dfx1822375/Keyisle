@@ -20,6 +20,7 @@ use windows_password_manager::{
     security::{Grant, IdleSource, LockClock, ProtectedAction},
     session::{Session, VaultCache},
     settings,
+    totp::TotpConfig,
     update::{self, CheckOutcome, PreparedUpdate, UpdateManifest},
     vault::Vault,
 };
@@ -84,6 +85,8 @@ pub(super) struct State {
     pub(super) details_id: Option<i64>,
     pub(super) matches: Vec<i64>,
     pub(super) pending: Option<Pending>,
+    pub(super) totp_timer: Timer,
+    pub(super) totp_config: Option<TotpConfig>,
     pub(super) backup_paths: Vec<PathBuf>,
     pub(super) backup_checks: BTreeSet<PathBuf>,
     pub(super) backup_sources: Vec<PathBuf>,
@@ -108,6 +111,15 @@ pub(super) fn reset_secret_masks(ui: &AppWindow) {
     ui.set_secret_serial(ui.get_secret_serial().wrapping_add(1));
 }
 
+pub(super) fn clear_totp_runtime(ui: &AppWindow, state: &mut State) {
+    state.totp_timer.stop();
+    state.totp_config = None;
+    ui.set_edit_totp_preview("".into());
+    ui.set_edit_totp_remaining(0);
+    ui.set_edit_totp_period(30);
+    ui.set_edit_totp_error("".into());
+}
+
 pub(super) fn clear_editor(ui: &AppWindow) {
     ui.set_editing(false);
     ui.set_edit_dirty(false);
@@ -122,6 +134,13 @@ pub(super) fn clear_editor(ui: &AppWindow) {
     ui.set_edit_url("".into());
     ui.set_edit_notes("".into());
     ui.set_edit_sensitive(false);
+    ui.set_edit_totp_mode(0);
+    ui.set_edit_totp_existing_digits(0);
+    ui.set_edit_totp_input("".into());
+    ui.set_edit_totp_preview("".into());
+    ui.set_edit_totp_remaining(0);
+    ui.set_edit_totp_period(30);
+    ui.set_edit_totp_error("".into());
     reset_secret_masks(ui);
 }
 
@@ -532,6 +551,7 @@ pub(super) fn refresh(ui: &AppWindow, state: &mut State) {
     ui.invoke_scroll_selected();
     ui.set_delete_confirm(false);
     if !unlocked {
+        clear_totp_runtime(ui, state);
         clear_editor(ui);
         clear_details(ui);
         state.details_id = None;
@@ -747,6 +767,7 @@ pub(super) fn authorize(ui: &AppWindow, state: &mut State, action: ProtectedActi
     state.auth_cancel = Arc::new(AtomicBool::new(false));
     state.requested = Some((action, generation, Instant::now()));
     state.session.borrow_mut().auth_owner = Some(state.panel);
+    clear_totp_runtime(ui, state);
     reset_secret_masks(ui);
     ui.set_verification_active(true);
     ui.set_verify_source(0);
@@ -834,6 +855,7 @@ pub(super) fn cancel(ui: &AppWindow, state: &mut State, timer: &Timer, popup_wat
     state.target_application.clear();
     state.target_title = WindowTitle::new("");
     state.details_id = None;
+    clear_totp_runtime(ui, state);
     clear_details(ui);
     ui.set_busy(false);
     ui.set_can_fill(false);

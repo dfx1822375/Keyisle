@@ -1031,6 +1031,112 @@ export component SecretField inherits Rectangle {
     }
 }
 
+export component TotpSecretField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in-out property <bool> revealed;
+    in property <int> mask-serial;
+    callback edited();
+    callback accepted();
+    forward-focus: secret-input;
+    height: Theme.control-height;
+    vertical-stretch: 0;
+    changed text => { if (root.text == "") { root.revealed = false; } }
+    changed mask-serial => { root.revealed = false; }
+    HorizontalLayout {
+        spacing: 6px;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: Theme.control-height;
+            border-radius: Theme.control-radius;
+            border-width: 1px;
+            border-color: secret-input.has-focus ? Theme.brand.with-alpha(0.55) : Theme.glass-control-line;
+            background: Theme.glass-input;
+            TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: MouseCursor.text;
+                clicked => { secret-input.focus(); }
+            }
+            viewport := Rectangle {
+                x: 10px;
+                width: max(0px, parent.width - 20px);
+                height: parent.height;
+                clip: true;
+                Text {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    visible: root.text == "" && secret-input.preedit-text == "";
+                    text: root.placeholder-text;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                ContextMenuArea {
+                    enabled: root.enabled;
+                    Menu {
+                        MenuItem { title: "粘贴"; activated => { secret-input.paste(); } }
+                        MenuItem { title: "全选"; enabled: root.text != ""; activated => { secret-input.select-all(); } }
+                    }
+                    secret-input := TextInput {
+                        property <length> scroll-x;
+                        x: clamp(self.scroll-x, min(0px, viewport.width - self.width), 0px);
+                        width: max(viewport.width, self.preferred-width + 2px);
+                        height: viewport.height;
+                        enabled: root.enabled;
+                        text <=> root.text;
+                        changed text => { if (self.text == "") { self.scroll-x = 0px; } }
+                        single-line: true;
+                        input-type: root.revealed ? InputType.text : InputType.password;
+                        color: Theme.ink;
+                        selection-background-color: Palette.selection-background;
+                        selection-foreground-color: Palette.selection-foreground;
+                        vertical-alignment: center;
+                        accessible-role: text-input;
+                        accessible-label: root.label == "" ? root.placeholder-text : root.label;
+                        accessible-placeholder-text: root.placeholder-text;
+                        accessible-value: "";
+                        cursor-position-changed(position) => {
+                            if (position.x + self.x < 0px) { self.scroll-x = -position.x; }
+                            else if (position.x + self.x > viewport.width - 2px) { self.scroll-x = viewport.width - position.x - 2px; }
+                        }
+                        key-pressed(event) => {
+                            if (event.modifiers.control && (event.text == "c" || event.text == "C" || event.text == "x" || event.text == "X" || event.text == Key.Insert)) {
+                                return accept;
+                            }
+                            if (event.modifiers.shift && event.text == Key.Delete) {
+                                return accept;
+                            }
+                            if ((event.modifiers.shift && event.text == Key.F10) || event.text == Key.Menu) {
+                                return accept;
+                            }
+                            return reject;
+                        }
+                        edited => { root.edited(); }
+                        accepted => { root.accepted(); }
+                    }
+                }
+            }
+            if secret-input.has-focus: Rectangle {
+                x: 10px; width: max(0px, parent.width - 20px); y: parent.height - 2px; height: 2px;
+                border-radius: 1px; background: Theme.brand;
+                accessible-role: none;
+            }
+        }
+        Button {
+            icon: root.revealed ? @image-url("../assets/icons/eye-off.svg") : @image-url("../assets/icons/eye.svg");
+            text: root.revealed ? "隐藏" : "显示";
+            label-padding: 10px;
+            accessible-label: (root.revealed ? "隐藏" : "显示") + (root.label == "" ? root.placeholder-text : root.label);
+            enabled: root.enabled;
+            subtle: false;
+            clicked => { root.revealed = !root.revealed; }
+        }
+    }
+}
+
 export component WindowControl inherits Rectangle {
     in property <color> resting-background: transparent;
     in property <int> kind;

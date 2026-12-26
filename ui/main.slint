@@ -338,6 +338,17 @@ export component AppWindow inherits Window {
     in-out property <string> edit-tags;
     in-out property <string> edit-url;
     in-out property <string> edit-notes;
+    in-out property <int> edit-totp-mode;
+    in property <int> edit-totp-existing-digits;
+    in-out property <string> edit-totp-input;
+    in property <string> edit-totp-preview;
+    in property <int> edit-totp-remaining;
+    in property <int> edit-totp-period: 30;
+    in property <string> edit-totp-error;
+    callback edit-totp-changed();
+    callback begin-replace-totp();
+    callback mark-remove-totp();
+    callback cancel-totp-change();
     callback generate-password();
     in-out property <int> generator-length-choice: 2;
     in-out property <bool> generator-symbols: true;
@@ -604,10 +615,21 @@ export component AppWindow inherits Window {
             edit-notes <=> root.edit-notes;
             edit-sensitive <=> root.edit-sensitive;
             edit-dirty <=> root.edit-dirty;
+            edit-totp-mode <=> root.edit-totp-mode;
+            edit-totp-existing-digits: root.edit-totp-existing-digits;
+            edit-totp-input <=> root.edit-totp-input;
+            edit-totp-preview: root.edit-totp-preview;
+            edit-totp-remaining: root.edit-totp-remaining;
+            edit-totp-period: root.edit-totp-period;
+            edit-totp-error: root.edit-totp-error;
             generator-length-choice <=> root.generator-length-choice;
             generator-symbols <=> root.generator-symbols;
             activity => { root.activity(); }
             generate-password => { root.generate-password(); }
+            edit-totp-changed => { root.edit-totp-changed(); }
+            begin-replace-totp => { root.begin-replace-totp(); }
+            mark-remove-totp => { root.mark-remove-totp(); }
+            cancel-totp-change => { root.cancel-totp-change(); }
             append-edit-tag(tag) => { root.append-edit-tag(tag); }
             save-entry => { root.save-entry(); }
             cancel-edit => { root.cancel-edit(); }

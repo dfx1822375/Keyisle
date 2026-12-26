@@ -1,5 +1,5 @@
 import { LineEdit, TextEdit, CheckBox } from "std-widgets.slint";
-import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, FormScrollView, GlassComboBox } from "../components.slint";
+import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, TotpSecretField, FormScrollView, GlassComboBox } from "../components.slint";
 
 export component EditorPage inherits GlassBackdrop {
     in property <int> focus-request;
@@ -23,10 +23,21 @@ export component EditorPage inherits GlassBackdrop {
     in-out property <string> edit-notes;
     in-out property <bool> edit-sensitive;
     in-out property <bool> edit-dirty;
+    in-out property <int> edit-totp-mode;
+    in property <int> edit-totp-existing-digits;
+    in-out property <string> edit-totp-input;
+    in property <string> edit-totp-preview;
+    in property <int> edit-totp-remaining;
+    in property <int> edit-totp-period;
+    in property <string> edit-totp-error;
     in-out property <int> generator-length-choice;
     in-out property <bool> generator-symbols;
     callback activity();
     callback generate-password();
+    callback edit-totp-changed();
+    callback begin-replace-totp();
+    callback mark-remove-totp();
+    callback cancel-totp-change();
     callback append-edit-tag(string);
     callback save-entry();
     callback cancel-edit();
@@ -90,6 +101,133 @@ export component EditorPage inherits GlassBackdrop {
                             }
                         }
                         CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：两步验证码、查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
+                    }
+                }
+                SectionCard {
+                    VerticalLayout {
+                        padding: 14px; spacing: 6px;
+                        Text { text: "两步验证（2FA / TOTP）"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                        if root.edit-totp-mode == 1: SectionCard {
+                            specular: false;
+                            background: Theme.glass-card-muted;
+                            border-color: Theme.glass-line-subtle;
+                            border-radius: 10px;
+                            HorizontalLayout {
+                                padding: 8px; padding-left: 10px; spacing: 8px; alignment: space-between;
+                                Text {
+                                    text: "已配置两步验证（" + root.edit-totp-existing-digits + " 位）· 原密钥已加密隐藏";
+                                    color: Theme.ink; font-size: 12.5px; font-weight: 600;
+                                    vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Button {
+                                        text: "更换密钥";
+                                        height: 28px; label-padding: 10px; label-font-size: 12px;
+                                        enabled: !root.ui-blocked;
+                                        clicked => { root.begin-replace-totp(); }
+                                    }
+                                    Button {
+                                        text: "移除";
+                                        danger: true;
+                                        height: 28px; label-padding: 10px; label-font-size: 12px;
+                                        enabled: !root.ui-blocked;
+                                        clicked => { root.mark-remove-totp(); }
+                                    }
+                                }
+                            }
+                        }
+                        if root.edit-totp-mode == 3: SectionCard {
+                            specular: false;
+                            background: Theme.danger-soft;
+                            border-color: Theme.danger-line;
+                            border-radius: 10px;
+                            HorizontalLayout {
+                                padding: 8px; padding-left: 10px; spacing: 8px; alignment: space-between;
+                                Text {
+                                    text: "保存账号后将移除此账号的两步验证配置";
+                                    color: Theme.danger; font-size: 12.5px; font-weight: 600;
+                                    vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
+                                }
+                                Button {
+                                    text: "撤销移除";
+                                    height: 28px; label-padding: 10px; label-font-size: 12px;
+                                    enabled: !root.ui-blocked;
+                                    clicked => { root.cancel-totp-change(); }
+                                }
+                            }
+                        }
+                        if root.edit-totp-mode == 0 || root.edit-totp-mode == 2: VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: root.edit-totp-mode == 2 ? "新验证器密钥或 otpauth:// 链接" : "验证器密钥或 otpauth:// 链接（可选）";
+                                    font-size: 12px; font-weight: 600; color: Theme.text;
+                                    vertical-alignment: center; horizontal-stretch: 1;
+                                }
+                                if root.edit-totp-mode == 2: Button {
+                                    subtle: true;
+                                    text: "取消更换";
+                                    height: 24px; label-padding: 8px; label-font-size: 12px;
+                                    enabled: !root.ui-blocked;
+                                    clicked => { root.cancel-totp-change(); }
+                                }
+                            }
+                            TotpSecretField {
+                                enabled: !root.ui-blocked;
+                                text <=> root.edit-totp-input;
+                                mask-serial: root.secret-serial;
+                                label: "两步验证密钥";
+                                placeholder-text: "粘贴 Base32 密钥或 otpauth://totp/…";
+                                edited => { root.edit-dirty = true; root.edit-totp-changed(); root.activity(); }
+                            }
+                            if root.edit-totp-error != "": Text {
+                                text: root.edit-totp-error;
+                                color: Theme.danger; font-size: 12px; wrap: word-wrap;
+                            }
+                            if root.edit-totp-error == "" && root.edit-totp-preview != "": SectionCard {
+                                specular: false;
+                                background: Theme.glass-card-muted;
+                                border-color: Theme.glass-line-subtle;
+                                border-radius: 10px;
+                                VerticalLayout {
+                                    padding: 8px; padding-left: 10px; padding-right: 10px; spacing: 5px;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        Text { text: "当前验证码预览"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                        Text {
+                                            text: root.edit-totp-preview;
+                                            font-family: "Consolas"; font-size: 16px; font-weight: 700;
+                                            color: Theme.brand; vertical-alignment: center;
+                                            accessible-role: none;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Text {
+                                            text: root.edit-totp-remaining + " 秒后刷新";
+                                            color: root.edit-totp-remaining <= 5 ? Theme.warning : Theme.muted;
+                                            font-size: 12px; font-weight: 600; vertical-alignment: center;
+                                            accessible-role: none;
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 3px; border-radius: 2px;
+                                        background: Theme.glass-line-subtle;
+                                        accessible-role: none;
+                                        Rectangle {
+                                            x: 0px; y: 0px; height: parent.height; border-radius: 2px;
+                                            width: parent.width * clamp(root.edit-totp-remaining / max(1, root.edit-totp-period), 0, 1);
+                                            background: root.edit-totp-remaining <= 5 ? Theme.warning : Theme.brand;
+                                            accessible-role: none;
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: "支持标准 6/8 位 TOTP（SHA1 / SHA256 / SHA512，15～120 秒周期），加密存储于本地 SQLCipher 数据库。";
+                                color: Theme.muted; font-size: 11.5px; wrap: word-wrap;
+                            }
+                        }
                     }
                 }
                 SectionCard {
