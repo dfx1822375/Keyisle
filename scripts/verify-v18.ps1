@@ -164,12 +164,19 @@ try {
  Pause 300
  Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1380,1020,0)) 'Main sizing failed'
  Pause 1200
- SaveShot (Main) 'preview'
  Button '查看详情'
  $null=WaitLabel (Main) '两步验证码（2FA）'
  CheckSecrets (Main)
  SaveShot (Main) 'account-details'
  Button '返回账号列表'
+ Assert (!(TextExists '账号已保存。')) 'Save banner still visible'
+ $cursor=[Windows.Forms.Cursor]::Position
+ try {
+  if ($Capture) {[Windows.Forms.Cursor]::Position=[Drawing.Point]::new(25,25)}
+  SaveShot (Main) 'preview'
+ } finally {
+  if ($Capture) {[Windows.Forms.Cursor]::Position=$cursor}
+ }
  $script:receiver=[Windows.Forms.Form]::new()
  $receiver.Text='演示登录 · 两步验证'
  $field=[Windows.Forms.TextBox]::new()

@@ -476,9 +476,9 @@ Windows 桌面测试使用隔离密码库和测试注册表。补充回归使用
 
 ## 2026-12-27 v1.8 开发验收（版本字段仍为 1.7.0）
 
-- `bash scripts/build-windows.sh` 完成 x64 Release LTO 构建，0 警告。实机复测副本与 dist 的 SHA-256 均为 `e814e6d7b7f86ff3b8778141bd01ea4cb21c7f5a507a186e0fe21cb8feec4270`。
+- `bash scripts/build-windows.sh` 完成 x64 Release LTO 构建，0 警告。实机复测副本与 dist 的 SHA-256 均为 `c1fc977044fe3c5b08bf673aaddb3659af7f19d4930770466bfa53c87e83b790`。
 
-- `bash scripts/test-core.sh` 通过 73 项。二维码覆盖标准、反色、Google 迁移、去重、异常参数、尺寸和 DIB 行方向与掩码。摘要测试用仅含 ID、位数和周期的临时视图排除密钥查询。
+- `bash scripts/test-core.sh` 通过 75 项。二维码覆盖标准、反色、Google 迁移（含缺省算法和位数、显式零值、混合大小写及额外参数）、去重、异常参数、尺寸和 DIB 行方向与掩码。摘要测试用仅含 ID、位数和周期的临时视图排除密钥查询。
 - `python3 -m unittest scripts/test_package_release.py scripts/test_package_manifests.py` 通过 7 项。另用本地 v1.7.0 正式附件生成并解析 4 份 YAML 和 1 份 JSON，重新计算两份附件 SHA-256 并核对。未向包仓库投稿。
 - Windows 11 x64 隔离实机验证通过。剪贴板图片、标准文件、Google 双账号迁移码选中第二项、内存抓屏及窗口恢复均通过。保存后检查列表与详情。UIA 检查候选、编辑预览和快填，快填验证倒计时变化、智能回车、选中无令牌账号和 Esc 隐藏。未通过 UIA 读取验证码。编辑页演示图中的六位数来自公开测试夹具。
 - 截图使用默认极光主题与浅色外观，主界面 1380 × 1020、快填 900 × 705、编辑 1440 × 1026、详情 1380 × 1020。逐张检查后复制到 docs。演示使用独立实例锁、测试启动项和 Ctrl+Alt+Shift+F19，避免唤醒常用实例。
