@@ -213,6 +213,7 @@ pub(super) fn bind_entries(
             if !ui.get_editing() || ui.get_ui_blocked() {
                 return;
             }
+            super::qr::clear(&ui, &mut state.borrow_mut());
             let raw = Zeroizing::new(ui.get_edit_totp_input().to_string());
             if totp::trim_ascii_spaces(raw.as_str()).is_empty() {
                 clear_totp_runtime(&ui, &mut state.borrow_mut());

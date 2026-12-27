@@ -361,6 +361,11 @@ export component AppWindow inherits Window {
     in property <int> edit-totp-remaining;
     in property <int> edit-totp-period: 30;
     in property <string> edit-totp-error;
+    in property <bool> qr-busy;
+    in property <[string]> qr-labels;
+    in property <string> qr-message;
+    callback scan-qr(int);
+    callback choose-qr(int);
     callback edit-totp-changed();
     callback begin-replace-totp();
     callback mark-remove-totp();
@@ -640,6 +645,11 @@ export component AppWindow inherits Window {
             edit-notes <=> root.edit-notes;
             edit-sensitive <=> root.edit-sensitive;
             edit-dirty <=> root.edit-dirty;
+            qr-busy: root.qr-busy;
+            qr-labels: root.qr-labels;
+            qr-message: root.qr-message;
+            scan-qr(source) => { root.scan-qr(source); }
+            choose-qr(index) => { root.choose-qr(index); }
             edit-totp-mode <=> root.edit-totp-mode;
             edit-totp-existing-digits: root.edit-totp-existing-digits;
             edit-totp-input <=> root.edit-totp-input;

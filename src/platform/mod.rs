@@ -14,6 +14,7 @@ mod clipboard;
 mod dialogs;
 mod dpapi;
 mod input;
+pub mod qr_capture;
 mod tray;
 mod window;
 

@@ -35,6 +35,11 @@ export component EditorPage inherits GlassBackdrop {
     in-out property <bool> generator-symbols;
     callback activity();
     callback generate-password();
+    in property <bool> qr-busy;
+    in property <[string]> qr-labels;
+    in property <string> qr-message;
+    callback scan-qr(int);
+    callback choose-qr(int);
     callback edit-totp-changed();
     callback begin-replace-totp();
     callback mark-remove-totp();
@@ -174,6 +179,23 @@ export component EditorPage inherits GlassBackdrop {
                                     enabled: !root.ui-blocked;
                                     clicked => { root.cancel-totp-change(); }
                                 }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for caption[i] in ["剪贴板识码", "从图片识码", "识别屏幕"]: Button {
+                                    text: caption; height: 28px; label-padding: 6px; label-font-size: 12px;
+                                    enabled: !root.ui-blocked && !root.qr-busy;
+                                    clicked => { root.scan-qr(i); }
+                                }
+                            }
+                            if root.qr-busy || root.qr-message != "": Text {
+                                text: root.qr-busy ? "正在本机识别…" : root.qr-message;
+                                font-size: 12px; color: Theme.muted; wrap: word-wrap;
+                            }
+                            for caption[i] in root.qr-labels: Button {
+                                text: caption; height: 28px; label-font-size: 12px;
+                                enabled: !root.ui-blocked;
+                                clicked => { root.choose-qr(i); }
                             }
                             TotpSecretField {
                                 enabled: !root.ui-blocked;

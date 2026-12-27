@@ -90,6 +90,8 @@ pub(super) struct State {
     pub(super) details_id: Option<i64>,
     pub(super) matches: Vec<i64>,
     pub(super) pending: Option<Pending>,
+    pub(super) qr_request: u64,
+    pub(super) qr_candidates: Vec<windows_password_manager::qr_import::QrTotpCandidate>,
     pub(super) totp_timer: Timer,
     pub(super) totp_config: Option<TotpConfig>,
     pub(super) backup_paths: Vec<PathBuf>,
@@ -117,6 +119,7 @@ pub(super) fn reset_secret_masks(ui: &AppWindow) {
 }
 
 pub(super) fn clear_totp_runtime(ui: &AppWindow, state: &mut State) {
+    super::qr::clear(ui, state);
     state.totp_timer.stop();
     state.totp_config = None;
     ui.set_edit_totp_preview("".into());
@@ -611,6 +614,7 @@ pub(super) fn selected_id(ui: &AppWindow, state: &State) -> Option<i64> {
 }
 
 pub(super) enum JobResult {
+    QrScanned(u64, u64, i64, i32, Result<windows_password_manager::qr_import::Scan, String>),
     CsvParsed(u64, u64, Result<csv_import::ParsedCsv, String>),
     CsvImported {
         generation: u64,

@@ -2,6 +2,7 @@
 extern crate password_manager_sqlcipher;
 pub mod csv_import;
 pub mod maintenance;
+pub mod qr_import;
 pub mod search;
 pub mod security;
 pub mod session;

@@ -32,6 +32,7 @@ slint::include_modules!();
 mod accounts;
 mod fill;
 mod jobs;
+mod qr;
 mod maintenance_ui;
 mod settings_ui;
 mod state;
@@ -80,6 +81,8 @@ fn bind(
         details_id: None,
         matches: Vec::new(),
         pending: None,
+        qr_request: 0,
+        qr_candidates: Vec::new(),
         totp_timer: Timer::default(),
         totp_config: None,
         editing_id: 0,
@@ -96,6 +99,7 @@ fn bind(
         windows_password_manager::totp::remaining_for_period(period as u32, std::time::SystemTime::now())
             .unwrap_or_default() as i32
     });
+    qr::bind(ui, &state, &jobs);
     accounts::bind_csv(ui, &state, &jobs);
     ui.on_master_strength_hint(|password| {
         let (level, message) = security::master_strength_hint(password.as_str());

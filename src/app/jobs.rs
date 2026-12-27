@@ -214,6 +214,9 @@ pub(super) fn bind_job_processor(
             }
             while let Ok(job) = results.try_recv() {
                 match job {
+                    JobResult::QrScanned(request, generation, id, mode, result) => {
+                        super::qr::finish(&main, &main_state, request, generation, id, mode, result);
+                    }
                     JobResult::CsvParsed(request, generation, result) => {
                         let mut state = main_state.borrow_mut();
                         if state.csv_request != request

@@ -55,6 +55,7 @@ pub enum FileDialog {
     Restore,
     Directory,
     Wallpaper,
+    QrImage,
     Csv,
 }
 
@@ -99,6 +100,11 @@ pub fn choose_path(
                     pszName: w!("PNG / JPEG 图片"),
                     pszSpec: w!("*.png;*.jpg;*.jpeg"),
                 }])?;
+            } else if mode == FileDialog::QrImage {
+                dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("PNG / JPEG / BMP 图片"),
+                    pszSpec: w!("*.png;*.jpg;*.jpeg;*.bmp"),
+                }])?;
             } else if mode == FileDialog::Csv {
                 dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
                     pszName: w!("CSV 文件 (*.csv)"),
@@ -123,6 +129,7 @@ pub fn choose_path(
                 FileDialog::Restore => w!("选择要恢复的加密备份"),
                 FileDialog::Directory => w!("选择默认备份目录"),
                 FileDialog::Wallpaper => w!("选择背景图片"),
+                FileDialog::QrImage => w!("选择两步验证二维码图片"),
                 FileDialog::Csv => w!("选择要导入的 CSV"),
             })?;
             let path: Vec<_> = initial.as_os_str().encode_wide().chain([0]).collect();

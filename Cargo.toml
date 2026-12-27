@@ -8,6 +8,9 @@ license = "MIT"
 description = "A lightweight local password manager for Windows"
 
 [dependencies]
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "bmp"] }
+rqrr = { version = "0.10", default-features = false }
+data-encoding = "2"
 rusqlite = { version = "0.42", features = ["sqlcipher", "modern_sqlite"] }
 zeroize = "1.8"
 pinyin = { version = "=0.11.0", default-features = false, features = ["plain", "heteronym"] }
@@ -19,7 +22,6 @@ sha2 = "0.10"
 rusqlite = { version = "0.42", features = ["bundled-sqlcipher"] }
 
 [target.'cfg(windows)'.dependencies]
-image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
 password-manager-sqlcipher = { path = "native-sqlcipher" }
 slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg-wgpu", "unstable-wgpu-30", "renderer-software", "accessibility", "compat-1-2", "raw-window-handle-06", "unstable-winit-030"] }
 windows-future = "=0.3.2"

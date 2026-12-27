@@ -564,7 +564,7 @@ fn parse_period_strict(value: &str) -> Result<u32, String> {
     }
 }
 
-fn percent_decode_once(input: &str) -> Result<Zeroizing<String>, String> {
+pub(crate) fn percent_decode_once(input: &str) -> Result<Zeroizing<String>, String> {
     let bytes = input.as_bytes();
     let mut out = Zeroizing::new(Vec::with_capacity(bytes.len()));
     let mut i = 0;
