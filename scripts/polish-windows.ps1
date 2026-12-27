@@ -133,16 +133,14 @@ try{
  }
  Write-Output 'PASS: popup shrinks for a single pinyin match and fills original input.'
  Manage;SetEdit 0 'Alpha';Button '编辑账号';Toggle '敏感项：使用、查看和编辑前再次验证';Button '保存账号';Button '编辑账号'
- Assert (TextExists '当前方式：Windows 账户密码') 'Sensitive default mode changed';Capture '07-verification.png'
+ Assert (TextExists '使用 Windows 账户密码') 'Sensitive default mode changed';Capture '07-verification.png'
  Send '{TAB}';Send '{TAB}';Capture '08-verification-master.png';SetEdit 0 'GUI-Master-Only!2026';Button '验证主密码';Pause 1200
  Assert (TextExists '账号信息') 'Master verification failed';Button '取消编辑'
  Assert (-not (Row '敏感 · Alpha').Current.Name.Contains('alpha.user')) 'Sensitive username exposed by rich text'
  Button '备份管理';Assert (TextExists '备份管理') 'Main backup entry missing';Button '返回账号列表'
  Button '设置';Capture '09-settings.png'
  foreach($theme in @(@(0,'teal'),@(1,'blue'),@(2,'violet'),@(3,'graphite'))){
-  $combo=@(Visible (Main) ([Windows.Automation.AutomationElement]::ControlTypeProperty) ([Windows.Automation.ControlType]::ComboBox)|Where-Object{$_.Current.Name -eq '外观配色'})[0]
-  $combo.SetFocus();Send '{UP}{UP}{UP}{UP}'
-  for($i=0;$i -lt $theme[0];$i++){Send '{DOWN}'}
+  SelectTestPalette $theme[0]
   if($theme[0] -eq 2){
    $handle=[IntPtr](Main).Current.NativeWindowHandle
    $dc=[PolishNative]::GetDC($handle)

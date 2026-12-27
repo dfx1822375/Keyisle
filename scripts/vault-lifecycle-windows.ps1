@@ -53,7 +53,7 @@ try {
  Assert (TextExists '解锁密码库') 'Suspend notification did not lock vault'
  Unlock
  Write-Output 'PASS: manual/system/suspend notification locking, wrong master refusal and lock during background unlock.'
- Button '加密备份'
+ Button '备份管理'; Button '加密备份'
  $dialog = [IntPtr]::Zero
  for ($i=0; $i -lt 40; $i++) { $dialog = [VaultTestNative]::FindWindow('#32770','保存加密备份（请选择新文件）'); if ($dialog -ne [IntPtr]::Zero) { break }; Pause 100 }
  Assert ($dialog -ne [IntPtr]::Zero) 'Backup dialog missing before lock test'
@@ -66,16 +66,16 @@ try {
  Write-Output 'PASS: system lock cancels this app file dialog and closes the vault.'
  $manual = Join-Path $DataDir 'manual.db'
  Write-Output 'STAGE: manual backup dialog'
- Button '加密备份'; DialogFile '保存加密备份（请选择新文件）' $manual
+ Button '备份管理'; Button '加密备份'; DialogFile '保存加密备份（请选择新文件）' $manual
  for ($i=0; $i -lt 30 -and -not (Test-Path $manual); $i++) { Pause 100 }
  if (-not (Test-Path $manual)) { @(Visible (Main) ([Windows.Automation.AutomationElement]::ControlTypeProperty) ([Windows.Automation.ControlType]::Text)) | ForEach-Object { Write-Output $_.Current.Name } }
  Assert (Test-Path $manual) 'Manual encrypted backup missing'
- Button '删除账号'
+ Button '返回账号列表'; Button '删除账号'
  Assert (TextExists '1 个账号') 'Record removed without confirmation'
  Button '确认删除'
  Assert (TextExists '0 个账号') 'Confirmed delete failed'
  Write-Output 'STAGE: restore dialog'
- Button '恢复备份'; DialogFile '选择要恢复的加密备份' $manual
+ Button '备份管理'; Button '从文件恢复…'; DialogFile '选择要恢复的加密备份' $manual
  Assert (TextExists '解锁密码库') 'Restore did not require master'
  Unlock
  Assert (TextExists '1 个账号') 'Backup did not restore original credential'
@@ -92,7 +92,7 @@ try {
  Assert ($edits[0].GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -eq 'GUI test edited') 'Restored record content changed'
  Write-Output 'PASS: restart stays locked, remembers recovered vault and preserves edited record.'
  Button '取消编辑'
- Button '加密备份'
+ Button '备份管理'; Button '加密备份'
  $dialog = [IntPtr]::Zero
  for ($i=0; $i -lt 40; $i++) { $dialog = [VaultTestNative]::FindWindow('#32770','保存加密备份（请选择新文件）'); if ($dialog -ne [IntPtr]::Zero) { break }; Pause 100 }
  Assert ($dialog -ne [IntPtr]::Zero) 'Backup dialog missing before exit test'

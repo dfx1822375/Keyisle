@@ -168,3 +168,18 @@ function SendTestKeys([string]$keys){
  [VaultTestNative]::keybd_event(0x0d,0,0,[UIntPtr]::Zero);[VaultTestNative]::keybd_event(0x0d,0,2,[UIntPtr]::Zero)
  if($modifier -ne 0){[VaultTestNative]::keybd_event([byte]$modifier,0,2,[UIntPtr]::Zero)}
 }
+
+function TestPaletteCombo {
+ Visible (Main) ([Windows.Automation.AutomationElement]::ControlTypeProperty) ([Windows.Automation.ControlType]::ComboBox) | Where-Object {$_.Current.Name -eq '外观配色'}
+}
+function SelectTestPalette([int]$index) {
+ $combo=@(TestPaletteCombo)
+ if (!$combo.Count) {
+  Button (@('青绿','经典蓝','柔和紫','石墨灰','极光青紫','暮光绯橙','森屿翠金','流金琥珀')[$index])
+  return
+ }
+ $combo[0].SetFocus()
+ Assert ([VaultTestNative]::GetForegroundWindow() -eq [IntPtr](Main).Current.NativeWindowHandle) 'Palette lost focus'
+ SendTestKeys ('{UP}'*8 + '{DOWN}'*$index)
+ Pause 200
+}

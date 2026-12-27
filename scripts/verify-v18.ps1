@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = 'E:\CodexBuild\windows-password-manager\diagnostics'
 $id = [Guid]::NewGuid().ToString('N')
 $DataDir = Join-Path $root "v1.8-e2e\$id"
-$shots = Join-Path $root 'v1.8-screenshots'
+$shots = Join-Path $root 'v1.8-ui-screenshots'
 $env:PASSWORD_MANAGER_DATA_DIR = $DataDir
 $env:PASSWORD_MANAGER_TEST_RUN_KEY = "Software\PasswordHelperTests\GUI-Readme-$id"
 . (Join-Path $PSScriptRoot 'windows-test-helpers.ps1')
@@ -12,6 +12,7 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public class Shot {
+ [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr z,int x,int y,int w,int h,uint flags);
  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpi);
 }
@@ -65,8 +66,125 @@ function SaveShot($window,[string]$name) {
   $bitmap.Save("$shots\$name.png",[Drawing.Imaging.ImageFormat]::Png)
  } finally {$g.Dispose();$bitmap.Dispose()}
 }
+function NarrowWindow {
+ $scale=[Shot]::GetDpiForWindow($hwnd)/96.0
+ Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,(640*$scale),(600*$scale),0)) 'Resize failed'
+ Pause 350
+}
+function TestCandidates {
+ NarrowWindow
+ foreach($cancel in @($true,$false)) {
+  Button '从图片识码' 0
+  DialogFile '选择两步验证二维码图片' (Resolve-Path "$fixtures\migration-long.png").Path
+  $null=WaitLabel (Main) '请选择一个验证器（10）'
+  if (!$cancel) {
+   $first=WaitLabel (Main) 'LongDemo01.*6 位'
+   $first.SetFocus()
+   Assert ([VaultTestNative]::GetForegroundWindow() -eq $hwnd) 'Candidates lost focus'
+   SendTestKeys '{TAB 9}'
+   Pause 450
+  }
+  $pattern=if ($cancel) {'LongDemo01.*6 位'} else {'LongDemo10.*6 位'}
+  $last=WaitLabel (Main) $pattern
+  $bounds=(Main).Current.BoundingRectangle
+  Assert ($bounds.Width -eq 640*[Shot]::GetDpiForWindow($hwnd)/96 -and $bounds.Height -eq 600*[Shot]::GetDpiForWindow($hwnd)/96) 'Candidates enlarged window'
+  Assert ($last.Current.BoundingRectangle.Right -le $bounds.Right) 'Candidate overflow'
+  CheckSecrets (Main)
+  if ($cancel) {
+   Button '取消选择'
+   Assert (!((Nodes (Main)).Current.Name -match 'LongDemo')) 'Cancelled candidates remain'
+  } else {
+   $last.SetFocus()
+   Pause 300
+   $last.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+   $null=WaitLabel (Main) '^已导入两步验证：.*L\*{3}@example.invalid'
+   Button '两步验证密钥'
+   Assert ([VaultTestNative]::GetForegroundWindow() -eq $hwnd) 'Editor lost focus'
+   SendTestKeys '^a{BACKSPACE}'
+   Pause 350
+   Assert (!((Nodes (Main)).Current.Name -match '已导入两步验证')) 'Stale import confirmation'
+  }
+ }
+ Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1360,0)) 'Editor restore failed'
+ Pause 350
+ Write-Output 'PASS 640x600, ten long labels, cancellation, masked selection and manual clearing'
+}
+function TestPages {
+ Button '设置'
+ Assert (@(TestPaletteCombo).Count -eq 0) 'Duplicate picker'
+ SaveShot (Main) 'settings'
+ foreach($name in @('青绿','经典蓝','柔和紫','石墨灰','暮光绯橙','森屿翠金','流金琥珀','极光青紫')) {
+  Button $name
+  $null=WaitLabel (Main) ('^当前：'+$name)
+ }
+ NarrowWindow
+ Assert (@(TestPaletteCombo).Count -eq 1 -and !(TextExists '经典蓝')) 'Narrow picker fallback missing'
+ SelectTestPalette 1
+ Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1380,1020,0)) 'Restore failed'
+ Pause 300
+ Assert (TextExists '当前：经典蓝') 'Narrow palette selection failed'
+ SelectTestPalette 4
+ Button '返回账号列表'
+ Button '批量选择'
+ $account=WaitLabel (Main) '^选择账号 云笺工作台'
+ $account.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+ $null=WaitLabel (Main) '^已选 1 个账号$'
+ Button '退出批量选择'
+ $target='山岚档案馆 · 长名称演示工作空间 · 资料管理与协作平台 · 企业项目与文档管理中心 · 华东分站'
+ AddDemo $target 'hidden.demo' 'sensitive' '个人' '归档'
+ (WaitLabel (Main) '华东分站，').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ Pause 250
+ Button '查看详情'
+ $null=WaitLabel (Main) '^查看账号详情$'
+ Assert ((TextExists $target) -and !((Nodes (Main)).Current.Name -match 'hidden.demo')) 'Verification target mismatch'
+ $position=(WaitLabel (Main) '^打开 Windows 验证$').Current.BoundingRectangle
+ foreach($pair in @(@('PIN / Hello','Windows PIN / Hello'),@('密码库主密码','验证主密码'),@('Windows 密码','打开 Windows 验证'))) {
+  Button $pair[0]
+  Assert ((WaitLabel (Main) ('^'+$pair[1]+'$')).Current.BoundingRectangle -eq $position) 'Verification action moved'
+ }
+ SaveShot (Main) 'verification'
+ Button '取消验证'
+ foreach($i in 1..3) {
+  SetEdit 0 '松林画板'
+  Button '编辑账号'
+  SetEdit 1 "pine.demo$i"
+  Button '保存账号' 650
+ }
+ SetEdit 0 ''
+ Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1380,940,0)) 'Backup sizing failed'
+ Button '备份管理'
+ Assert (TextExists '从文件恢复…') 'File restore missing'
+ $date=(WaitLabel (Main) '已选择，自动备份，').Current.Name.Split('，')[2]
+ Button '恢复所选副本'
+ $null=WaitLabel (Main) ('^恢复 自动备份 · '+[regex]::Escape($date))
+ Button '取消备份操作'
+ Button '批量选择'
+ Assert (!(TextExists '从文件恢复…') -and !(TextExists '恢复所选副本')) 'Restore in batch mode'
+ $boxes=@(Nodes (Main) | Where-Object {$_.Current.Name -like '选择备份 *'})
+ Assert ($boxes.Count -eq 3) 'Unexpected backup list'
+ $boxes[0].GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+ Pause 250
+ $boxes[0].SetFocus()
+ Assert ([VaultTestNative]::GetForegroundWindow() -eq $hwnd) 'Backup manager lost focus'
+ SendTestKeys '{TAB}'
+ Pause 200
+ Assert ([Windows.Automation.AutomationElement]::FocusedElement.Current.Name -eq $boxes[1].Current.Name) 'Tab skipped next backup'
+ SendTestKeys ' '
+ Pause 300
+ $caption=WaitLabel (Main) '^已选 2 份备份$'
+ $action=WaitLabel (Main) '^删除选中备份$'
+ $a=$caption.Current.BoundingRectangle
+ $b=$action.Current.BoundingRectangle
+ Assert ([Math]::Abs($a.Top+$a.Height/2-$b.Top-$b.Height/2) -le 2) 'Batch count misaligned'
+ SaveShot (Main) 'backup-manager'
+ Button '退出批量选择'
+ Button '返回账号列表'
+ Write-Output 'PASS swatches, fallback, verification geometry, backup restore, batch UIA, Space and alignment'
+}
 function AddDemo($title,$user,$kind,$category,$tags) {
  Button '新增账号'
+ Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1360,0)) 'Editor sizing failed'
+ Pause 250
  SetEdit 0 $title
  SetEdit 1 $user
  if ($kind -ne 'migration') { SetEdit 2 'Demo-Pass!2026' }
@@ -100,6 +218,7 @@ function AddDemo($title,$user,$kind,$category,$tags) {
   Assert ([Windows.Forms.Clipboard]::ContainsImage()) 'Clipboard image was changed'
   Write-Output 'PASS clipboard image and six-digit preview'
  }
+ if ($kind -eq 'migration') {TestCandidates}
  if ($kind -in @('single','migration')) {
   Button '从图片识码' 0
   $path=if ($kind -eq 'single') {$single} else {$multi}
@@ -113,7 +232,7 @@ function AddDemo($title,$user,$kind,$category,$tags) {
    Assert (!((Nodes (Main)).Current.Name -match 'Demo1.*6 位')) 'Stale candidate'
   } else {
    $null=WaitLabel (Main) '^当前验证码预览$'
-   Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1026,0)) 'Editor sizing failed'
+   Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1062,0)) 'Editor sizing failed'
    SaveShot (Main) 'account-editor'
    Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1360,0)) 'Editor restore failed'
   }
@@ -135,6 +254,10 @@ try {
  $backdrop.BackColor=[Drawing.Color]::FromArgb(222,232,255)
  $backdrop.Show()
  [Windows.Forms.Application]::DoEvents()
+ $demoFolder=Join-Path ([IO.Path]::GetPathRoot($DataDir)) 'Keyisle Demo Backups'
+ New-Item -ItemType Directory -Path $demoFolder | Out-Null
+ $createdFolder=$true
+ [IO.File]::WriteAllText((Join-Path $DataDir 'backup-directory.txt'),$demoFolder)
  StartApp
  $event=[VaultTestNative]::FindWindow('KeyisleReadmeEvents','KeyisleReadmeEvents')
  [uint32]$owner=0
@@ -147,7 +270,11 @@ try {
  Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1360,0)) 'Failed to size window'
  Pause 400
  AddDemo '云笺工作台' 'paper.demo' 'clipboard' '工作' '协作,常用'
- $row=WaitLabel (Main) '云笺工作台.*已启用两步验证'
+ Assert (TextExists '账号已保存。') 'Missing save feedback'
+ $y=(WaitLabel (Main) '云笺工作台.*已启用两步验证').Current.BoundingRectangle.Y
+ Pause 4200
+ Assert (!(TextExists '账号已保存。') -and (WaitLabel (Main) '云笺工作台.*已启用两步验证').Current.BoundingRectangle.Y -eq $y) 'List jumped or feedback persisted'
+ Write-Output 'PASS transient save feedback without list movement'
  (WaitLabel (Main) '^搜索账号$').SetFocus()
  Assert ([VaultTestNative]::GetForegroundWindow() -eq $hwnd) 'Main lost focus'
  [Windows.Forms.SendKeys]::SendWait('+{F10}')
@@ -166,6 +293,11 @@ try {
  Pause 1200
  Button '查看详情'
  $null=WaitLabel (Main) '两步验证码（2FA）'
+ CheckSecrets (Main)
+ $count='两步验证码剩余 \d+ 秒'
+ $before=(WaitLabel (Main) $count).Current.Name
+ Pause 1300
+ Assert ((WaitLabel (Main) $count).Current.Name -ne $before) 'Frozen masked timer'
  CheckSecrets (Main)
  SaveShot (Main) 'account-details'
  Button '返回账号列表'
@@ -201,16 +333,29 @@ try {
  CheckSecrets $popup
  Assert (!((Nodes $popup).Current.Name -match '\d{3,4} ?\d{3,4}')) 'Popup discloses a code'
  $null=WaitLabel $popup '回车默认填验证码'
+ Assert (@((Nodes $popup).Current.Name -match '回车默认填验证码').Count -eq 1) 'Multiple defaults'
+ $null=WaitLabel $popup '^填入密码$'
  SaveShot $popup 'quick-fill'
+ (WaitLabel $popup '北辰令牌，').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ Pause 600
+ $null=WaitLabel $popup $count
+ Assert (!((Nodes $popup).Current.Name -match '^填入(密码|两步验证码)$')) 'Alt action on token-only account'
  (WaitLabel $popup '松林画板，').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
  Pause 650
+ Assert (!((Nodes $popup).Current.Name -match '^填入(密码|两步验证码)$')) 'Alt action on password-only account'
  Assert (!((Nodes $popup).Current.Name -match $count)) 'Countdown on password-only account'
  Assert ([VaultTestNative]::GetForegroundWindow() -eq [IntPtr]$popup.Current.NativeWindowHandle) 'Popup lost focus'
  [Windows.Forms.SendKeys]::SendWait('{ESC}')
  Pause 450
  $visible=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,$cond) | Where-Object {$_.Current.Name -like '*快速填充*' -and !$_.Current.IsOffscreen}
  Assert (!$visible) 'Popup still visible'
+ [VaultTestNative]::SetForegroundWindow($hwnd) | Out-Null
+ Pause 350
+ TestPages
  Write-Output 'PASS isolated vault, saved 2FA, UIA, Smart Enter, countdown, selection and hide'
+} catch {
+ Write-Output $_.ScriptStackTrace
+ throw
 } finally {
  if ($receiver) {$receiver.Dispose()}
  if ($backdrop) {$backdrop.Dispose()}
@@ -218,4 +363,5 @@ try {
   if ($owner -eq $script:process.Id) {[VaultTestNative]::PostMessage($event,0x10,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null}
   if (!$script:process.WaitForExit(3000)) {$script:process.Kill()}
  }
+ if ($createdFolder) {[IO.Directory]::Delete($demoFolder)}
 }

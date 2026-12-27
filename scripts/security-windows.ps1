@@ -142,7 +142,7 @@ try {
  Assert (TextExists '敏感 · Protected test') 'Sensitive flag lost after restart'
  $backup = Join-Path $DataDir 'protected-backup.db'
  Button '备份管理';Button '加密备份'; DialogFile '保存加密备份（请选择新文件）' $backup
- Button '恢复备份'; DialogFile '选择要恢复的加密备份' $backup
+ Button '从文件恢复…'; DialogFile '选择要恢复的加密备份' $backup
  Unlock
  Assert (TextExists '敏感 · Protected test') 'Backup recovery lost sensitive flag'
  Button '编辑账号'

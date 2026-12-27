@@ -152,8 +152,8 @@ try {
  }
  Button '设置'
  if ($CaptureScreenshots) {
-  $colorPicker=@(Visible (Main) $nameProperty '外观配色' |
-      Where-Object {$_.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox})[0]
+  $colorPicker=@(TestPaletteCombo)[0]
+  if (!$colorPicker) { $colorPicker=@(Visible (Main) $nameProperty '石墨灰')[0] }
   AssertRightMargin $colorPicker 42
   Capture 'settings.png'
  }

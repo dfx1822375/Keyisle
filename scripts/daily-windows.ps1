@@ -170,10 +170,10 @@ try {
  Assert (MatchText '^共 1 份') 'Single delete did not refresh list'
  Assert (Test-Path $files[0].FullName) 'Newest-first list deleted the oldest backup'
  Assert (-not (Test-Path $files[1].FullName)) 'Selected newest backup still exists'
- Button '恢复选中备份';SetEdit 0 'wrong';Button '确认恢复此备份' 0;WaitDone
+ Button '恢复所选副本';SetEdit 0 'wrong';Button '确认恢复此备份' 0;WaitDone
  Assert (MatchText '^共 1 份') 'Wrong backup password left list'
  Assert (-not (Test-Path (Join-Path $DataDir 'last-vault.txt.tmp'))) 'Unexpected preference side effect'
- Button '恢复选中备份';SetEdit 0 'GUI-Master-Only!2026';Button '确认恢复此备份' 0;WaitDone
+ Button '恢复所选副本';SetEdit 0 'GUI-Master-Only!2026';Button '确认恢复此备份' 0;WaitDone
  Assert (TextExists '1 个账号') 'Verified restore did not enter independent unlocked copy'
  Assert (TextExists 'Alpha') 'Restore did not preserve original record version'
  $restored=[IO.File]::ReadAllText((Join-Path $DataDir 'last-vault.txt'))

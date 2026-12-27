@@ -66,10 +66,10 @@ try{
  Button '新增账号';SetEdit 0 'Reset private account';SetEdit 1 'reset.user';SetEdit 2 'Reset-Fake-Only!2026';Button '保存账号'
  Button '编辑账号';SetEdit 0 'Reset private account edited';Button '保存账号'
  Button '备份管理';Button '加密备份';DialogFile '保存加密备份（请选择新文件）' $external
- Button '恢复备份';DialogFile '选择要恢复的加密备份' $external;Unlock
+ Button '从文件恢复…';DialogFile '选择要恢复的加密备份' $external;Unlock
  $active=[IO.File]::ReadAllText((Join-Path $DataDir 'last-vault.txt'));Assert ($active -like '*restored-*.db') 'Fixture did not enter a restored vault'
  Copy-Item -LiteralPath $active -Destination (Join-Path $DataDir 'vault.pre-v04-123.db')
- Button '设置';Combo '外观模式' 2;Combo '外观配色' 2;Combo '自动锁定时间' 2;Combo '空闲计时依据' 1
+ Button '设置';Combo '外观模式' 2;SelectTestPalette 2;Combo '自动锁定时间' 2;Combo '空闲计时依据' 1
  Toggle '开机启动（当前 Windows 用户）';Toggle '开机启动时留在托盘';Button '保存设置';Pause 700
  Assert ($null -ne (Registration)) 'Fixture startup registration not enabled in isolated key'
  $snapshot=TakeSnapshot;$registration=Registration;$exportHash=(Get-FileHash -LiteralPath $external -Algorithm SHA256).Hash

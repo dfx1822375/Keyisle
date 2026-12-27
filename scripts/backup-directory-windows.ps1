@@ -51,7 +51,7 @@ try {
  Assert (Test-Path -LiteralPath (Join-Path $preferred 'back-to-default.db')) 'Save remembered the one-off folder'
  function Restore([string]$path) {
   $before=@(Get-ChildItem -LiteralPath $DataDir -Filter 'restored-*.db' | ForEach-Object Name)
-  Button '恢复备份'; DialogFile $restoreTitle $path
+  Button '从文件恢复…'; DialogFile $restoreTitle $path
   $copies=@(Get-ChildItem -LiteralPath $DataDir -Filter 'restored-*.db' | Where-Object {$_.Name -notin $before})
   $source=if ([IO.Path]::IsPathRooted($path)) {$path} else {Join-Path $preferred $path}
   Assert ($copies.Count -eq 1 -and (Get-FileHash -LiteralPath $copies[0].FullName).Hash -eq (Get-FileHash -LiteralPath $source).Hash) "Restore selected the wrong file: $path"

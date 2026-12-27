@@ -57,7 +57,7 @@ try{
  $r=(Main).Current.BoundingRectangle;$edge=Pixel ([int]($r.Left+1)) ([int]($r.Top+$r.Height/2));Assert ([Math]::Abs((Red $edge)-(Red $light)) -gt 15) 'Window outline is not distinguishable on a white desktop'
  Capture '03-settings-light.png'
  for ($scheme=0;$scheme -lt 4;$scheme++) {
-  Combo '外观配色' $scheme;Button '保存设置';Button '返回账号列表'
+  SelectTestPalette $scheme;Button '保存设置';Button '返回账号列表'
   $searchInput=@(Visible (Main) ([Windows.Automation.AutomationElement]::NameProperty) '搜索账号')[0]
   $accent=FocusAccent $searchInput
   $hue=$accent.GetHue()
@@ -71,7 +71,7 @@ try{
   Button '设置'
  }
  Write-Output 'PASS: Fluent focus accents follow all four application color schemes.'
- Combo '外观模式' 2;Combo '外观配色' 1;Button '保存设置';Assert ((Red (Canvas)) -lt 80) 'Dark page canvas not applied';Capture '04-settings-dark.png';Button '返回账号列表'
+ Combo '外观模式' 2;SelectTestPalette 1;Button '保存设置';Assert ((Red (Canvas)) -lt 80) 'Dark page canvas not applied';Capture '04-settings-dark.png';Button '返回账号列表'
  $searchInput=@(Visible (Main) ([Windows.Automation.AutomationElement]::NameProperty) '搜索账号')[0]
  $search=$searchInput.Current.BoundingRectangle
  $darkAccent=FocusAccent $searchInput
