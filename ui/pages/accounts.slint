@@ -46,6 +46,9 @@ export component AccountsPage inherits GlassBackdrop {
     in property <bool> account-batch;
     in property <int> account-checked;
 
+    in property <int> quick-totp-period;
+    in property <int> quick-totp-remaining;
+    private property <color> countdown-color: root.quick-totp-remaining <= 5 ? Theme.warning : Theme.brand;
     in-out property <int> selected: 0;
     in-out property <string> query;
     in-out property <string> category;
@@ -510,20 +513,32 @@ export component AccountsPage inherits GlassBackdrop {
                 background: root.quick-fill-card;
                 border-color: root.quick-fill-line;
                 accessible-role: none;
+                if root.quick-totp-period > 0: Rectangle {
+                    x: 10px; y: parent.height - 2px; height: 2px;
+                    width: (parent.width - 20px) * clamp(root.quick-totp-remaining / max(1, root.quick-totp-period), 0, 1);
+                    background: root.countdown-color;
+                }
             }
             HorizontalLayout {
                 height: 30px; y: (parent.height - self.height) / 2;
-                padding-left: 10px; padding-right: 6px; spacing: 10px;
+                padding-left: 8px; padding-right: 6px; spacing: root.quick-totp-period > 0 ? 4px : 10px;
                 alignment: start;
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Enter"; action: root.selected-default-totp ? "验证码" : "密码"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Enter"; action: "用户名"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Shift+Enter"; action: "连填"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Shift+M"; action: "管理"; action-color: root.list-label-color; }
                 Rectangle { horizontal-stretch: 1; accessible-role: none; }
+                if root.quick-totp-period > 0: Text {
+                    text: root.quick-totp-remaining <= 1 ? "即将刷新" : root.quick-totp-remaining + "s";
+                    font-size: 11px; color: root.countdown-color;
+                    vertical-alignment: center;
+                    accessible-role: text;
+                    accessible-label: "两步验证码剩余 " + root.quick-totp-remaining + " 秒";
+                }
                 Button {
                     y: (parent.height - self.height) / 2;
                     height: 24px;
-                    label-padding: 8px;
+                    label-padding: 5px;
                     label-font-size: 11.5px;
                     subtle: true;
                     text: root.alt-fills-password ? "密码 (Alt+Enter)" : "验证码 (Alt+Enter)";

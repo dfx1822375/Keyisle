@@ -92,6 +92,10 @@ fn bind(
         context_record: None,
     }));
     let timer = Rc::new(Timer::default());
+    ui.on_seconds_left(|period| {
+        windows_password_manager::totp::remaining_for_period(period as u32, std::time::SystemTime::now())
+            .unwrap_or_default() as i32
+    });
     accounts::bind_csv(ui, &state, &jobs);
     ui.on_master_strength_hint(|password| {
         let (level, message) = security::master_strength_hint(password.as_str());

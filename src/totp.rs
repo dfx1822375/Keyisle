@@ -283,6 +283,24 @@ impl TotpCode {
     }
 }
 
+pub fn remaining_for_period(period: u32, now: SystemTime) -> Result<u32, String> {
+    if !(MIN_PERIOD_SECS..=MAX_PERIOD_SECS).contains(&period) {
+        return Err("两步验证周期无效。".into());
+    }
+    let secs = now.duration_since(UNIX_EPOCH).map_err(|_| "系统时间无效。")?.as_secs();
+    Ok(period - (secs % u64::from(period)) as u32)
+}
+
+#[test]
+fn countdown_rolls_over_without_credentials() {
+    for period in [15, 30, 60] {
+        let boundary = UNIX_EPOCH + Duration::from_secs(u64::from(period));
+        assert_eq!(remaining_for_period(period, boundary - Duration::from_millis(1)), Ok(1));
+        assert_eq!(remaining_for_period(period, boundary), Ok(period));
+    }
+    assert!(remaining_for_period(0, UNIX_EPOCH).is_err());
+}
+
 pub fn generate_at(config: &TotpConfig, unix_secs: u64) -> Result<TotpCode, String> {
     generate_at_duration(config, Duration::from_secs(unix_secs))
 }

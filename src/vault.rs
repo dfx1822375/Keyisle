@@ -46,6 +46,7 @@ pub struct Summary {
     pub pinned: bool,
     pub has_password: bool,
     pub totp_digits: Option<u8>,
+    pub totp_period: Option<u32>,
 }
 
 impl Summary {
@@ -586,7 +587,7 @@ impl Vault {
 
     pub fn list(&self) -> Result<Vec<Summary>> {
         let mut statement = db(self.conn.prepare(
-            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0),p.credential_id IS NOT NULL,t.digits,c.password <> '' FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id LEFT JOIN credential_pins p ON p.credential_id=c.id LEFT JOIN credential_totp t ON t.credential_id=c.id ORDER BY c.title,c.id",
+            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0),p.credential_id IS NOT NULL,t.digits,c.password <> '',t.period FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id LEFT JOIN credential_pins p ON p.credential_id=c.id LEFT JOIN credential_totp t ON t.credential_id=c.id ORDER BY c.title,c.id",
         ))?;
         let raw_rows = db(statement.query_map([], |r| {
             Ok((
@@ -602,6 +603,7 @@ impl Vault {
                     pinned: r.get(8)?,
                     has_password: r.get(10)?,
                     totp_digits: None,
+                    totp_period: r.get(11)?,
                 },
                 r.get::<_, Option<i64>>(9)?,
             ))
@@ -1128,6 +1130,7 @@ mod tests {
             pinned: false,
             has_password: true,
             totp_digits: None,
+            totp_period: None,
         };
         assert!(row.matches(" ATRUST 客户端 ", "工作", "VPN"));
         assert!(!row.matches("", "个人", ""));
@@ -1211,8 +1214,14 @@ mod tests {
                 )
                 .unwrap();
         }
+        // A metadata-only view makes any accidental secret SELECT fail at prepare time.
+        vault.conn.execute_batch(
+            "CREATE TEMP VIEW credential_totp AS
+             SELECT credential_id,digits,period FROM main.credential_totp;"
+        ).unwrap();
         let rows = vault.list().unwrap();
         assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row.totp_period == Some(30)));
         assert!(rows.iter().all(super::Summary::has_totp));
         assert!(rows[0].has_password);
         assert!(!rows[1].has_password);
@@ -1252,6 +1261,7 @@ mod tests {
         // Summary & details expose only non-sensitive totp_digits=Some(8), never secret.
         let list = vault.list().unwrap();
         assert_eq!(list[0].totp_digits, Some(8));
+        assert_eq!(list[0].totp_period, Some(60));
         assert!(list[0].has_totp());
         assert!(!list[0].matches("GEZDGNBV", "", ""));
         let (details, has_password, totp_digits) = vault.details(id).unwrap();

@@ -130,6 +130,22 @@ export component AppWindow inherits Window {
     default-font-family: "Microsoft YaHei UI";
     default-font-size: 14px;
     in property <[EntryRow]> entries;
+    in property <bool> panel-visible;
+    callback seconds-left(int) -> int;
+    private property <int> quick-totp-period: root.compact && root.panel-visible && root.accounts-visible
+        && root.selected >= 0 && root.selected < root.entries.length && root.entries[root.selected].has-totp
+        ? root.entries[root.selected].totp-period : 0;
+    private property <int> quick-totp-remaining;
+    function refresh-countdown() {
+        let remaining = root.quick-totp-period > 0 ? root.seconds-left(root.quick-totp-period) : 0;
+        if (remaining != root.quick-totp-remaining) { root.quick-totp-remaining = remaining; }
+    }
+    changed quick-totp-period => { root.refresh-countdown(); }
+    Timer {
+        running: root.quick-totp-period > 0;
+        interval: 500ms;
+        triggered => { root.refresh-countdown(); }
+    }
     in-out property <int> selected: 0;
     in-out property <string> query;
     private property <bool> has-filters: root.query != "" || root.category != "" || root.tag != "";
@@ -516,6 +532,8 @@ export component AppWindow inherits Window {
             wallpaper-outline: root.wallpaper-outline;
             no-icon: root.no-icon;
             entries: root.entries;
+            quick-totp-period: root.quick-totp-period;
+            quick-totp-remaining: root.quick-totp-remaining;
             categories: root.categories;
             tags: root.tags;
             wide-list: root.wide-list;

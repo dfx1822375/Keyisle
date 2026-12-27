@@ -466,6 +466,7 @@ pub(super) fn refresh(ui: &AppWindow, state: &mut State) {
             pinned: record.pinned,
             has_password: record.has_password,
             has_totp,
+            totp_period: record.totp_period.unwrap_or_default() as i32,
             default_totp,
             initial: initial.into(),
             title_matched: title_score > 0 && !record.pinned,
@@ -901,12 +902,14 @@ pub(super) fn hide_window(ui: &AppWindow, popup_watch: Option<&Timer>) -> Result
         }
         let _ = platform::watch_popup(None);
     }
+    ui.set_panel_visible(false);
     ui.hide().map_err(|error| error.to_string())
 }
 
 pub(super) fn show_window(ui: &AppWindow, popup_watch: Option<&Timer>) -> Result<(), String> {
     ui.show().map_err(|error| error.to_string())?;
     if ui.get_compact() {
+        ui.set_panel_visible(true);
         platform::watch_popup(Some(window_id(ui)?))?;
         if let Some(watch) = popup_watch {
             watch.restart();
