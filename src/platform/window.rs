@@ -825,4 +825,3 @@ pub fn restore_window_layout(
         Ok(())
     }
 }
-
