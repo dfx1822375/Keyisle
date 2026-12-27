@@ -151,7 +151,7 @@ appearance.txt 记录 system/light/dark；window.txt 保存正常窗口的工作
 
 - 账号更新采用无损三态（`Keep` / `Set` / `Clear`），与 `credentials` 表在同一 `Immediate` 事务中原子提交；编辑已有账号时不把旧 TOTP 密钥回填到 UI，避免误清或多余明文驻留。
 - 密钥输入使用独立控件 `TotpSecretField`，拦截 `Ctrl+C`/`Ctrl+X`/`Ctrl+Z`/`Ctrl+Y` 等复制/剪切/撤销/重做组合，并在隐藏与明文切换状态下均抑制 Slint AccessKit/UIA 文本暴露；关闭编辑框、取消或锁库时销毁编辑实例。
-- 摘要列表仅暴露 `has_totp` 布尔标记，不加载密钥；详情页默认遮罩验证码，按需显示并每秒刷新倒计时，点击复制使用防历史临时复制。
+- 摘要列表从关联表选取位数和周期，快填以系统时间计算余秒，不加载密钥；详情页默认遮罩验证码，按需显示并每秒刷新倒计时，点击复制使用防历史临时复制。
 - CSV 导入支持 Bitwarden 的 `login_totp` 与通用 `totp` 列（同时存在且值冲突时拒绝覆盖并报错），去重后统计跳过无效 TOTP 条数，并通过 `import_many_records` 事务批量写入账号与合法 TOTP。
 
 ### 敏感授权、智能回车与跨周期防过期
@@ -171,3 +171,9 @@ appearance.txt 记录 system/light/dark；window.txt 保存正常窗口的工作
 
 - 所有 13 项托管偏好文件在 `src/settings.rs` 统一注册于 `SNAPSHOT_FILES`（包含 `shortcut.txt`、`lock-settings.txt`、`lock-on-system-events.txt`、`stay-unlocked.txt`、`session-fill.txt`、`launch-settings.txt`、`theme.txt`、`theme-palette.txt`、`appearance.txt`、`screen-protection.txt`、`auto-update.txt`、`backup-directory.txt`、`wallpaper.bin`），与 `RESET_EXTRA_FILES`（如 `session-token.bin`、`window.txt`）一并由设置回滚和一键还原共用，消除文件清单漂移。
 - 安全边界说明：TOTP 密钥与账号密码共用同一 SQLCipher 密码库（库若泄露两者同时暴露）；删除或替换 TOTP 不会回溯清除旧加密备份中的历史密钥；准确生成 TOTP 依赖本机系统时间；`TotpSecretField` 与剪贴板所有权防护不能防御已被完全入侵的操作系统，外部程序长期锁住剪贴板亦可能延迟自动清理。
+
+### 离线二维码
+
+识码沿用 `credential_totp` 和 `user_version=2`。仅保存账号时写入选中的配置。识码流程不上传图片、不创建截图文件、不改写剪贴板。编码文件上限 10 MiB，每边最多 4096 像素。屏幕逐显示器抓取，每屏最多 16,777,216 像素。请只在可信桌面使用，系统或其他截图工具可能独立保存历史。
+
+原始屏幕缓冲区用后清零。应用持有的灰度帧、候选 URI 和迁移密钥使用 Zeroizing，切换编辑状态或锁库会丢弃候选并使旧任务失效。第三方解码器、系统缓冲区和 Slint 字符串的内部副本无法保证逐字节清零。Google 迁移码按每张独立处理，跳过不支持的令牌，不自动合并多张导出码。

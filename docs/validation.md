@@ -473,3 +473,21 @@ Windows 桌面测试使用隔离密码库和测试注册表。补充回归使用
 | 代码复核与边界核查 | 经过多轮独立代码审查（含常驻 Codex Round 1–3.2 正式签收，0 个未决 P0/P1/P2）；`git diff --check` 无异常，`src/update.rs` 签名更新链路未改动 |
 
 本轮仍待人工在真实日常环境复核：真实中文输入法（如微软拼音/搜狗）候选词按回车确认不误触发快填、具备 Windows Hello 硬件设备的真实验证成功路径、以及真实多显示器/不同 DPI 切换。自动化测试与代码复核不等于第三方独立安全审计。
+
+## 2026-12-27 v1.8 开发验收（版本字段仍为 1.7.0）
+
+- `bash scripts/build-windows.sh` 完成 x64 Release LTO 构建，0 警告。实机复测副本与 dist 的 SHA-256 均为 `e814e6d7b7f86ff3b8778141bd01ea4cb21c7f5a507a186e0fe21cb8feec4270`。
+
+- `bash scripts/test-core.sh` 通过 73 项。二维码覆盖标准、反色、Google 迁移、去重、异常参数、尺寸和 DIB 行方向与掩码。摘要测试用仅含 ID、位数和周期的临时视图排除密钥查询。
+- `python3 -m unittest scripts/test_package_release.py scripts/test_package_manifests.py` 通过 7 项。另用本地 v1.7.0 正式附件生成并解析 4 份 YAML 和 1 份 JSON，重新计算两份附件 SHA-256 并核对。未向包仓库投稿。
+- Windows 11 x64 隔离实机验证通过。剪贴板图片、标准文件、Google 双账号迁移码选中第二项、内存抓屏及窗口恢复均通过。保存后检查列表与详情。UIA 检查候选、编辑预览和快填，快填验证倒计时变化、智能回车、选中无令牌账号和 Esc 隐藏。未通过 UIA 读取验证码。编辑页演示图中的六位数来自公开测试夹具。
+- 截图使用默认极光主题与浅色外观，主界面 1380 × 1020、快填 900 × 705、编辑 1440 × 1026、详情 1380 × 1020。逐张检查后复制到 docs。演示使用独立实例锁、测试启动项和 Ctrl+Alt+Shift+F19，避免唤醒常用实例。
+
+在 Windows PowerShell 的独立 STA 进程中，从仓库根目录运行以下命令。先准备交互桌面，脚本会将剪贴板替换为虚构测试二维码。文件选择器测试需要本地盘上的夹具。使用 WSL 时将 scripts、tests/fixtures 和构建产物复制到 E 盘诊断目录，保持相对布局。
+
+```powershell
+powershell.exe -NoProfile -STA -File .\scripts\verify-v18.ps1 -ExePath (Resolve-Path .\dist\windows-password-manager.exe)
+powershell.exe -NoProfile -STA -File .\scripts\capture-readme-screenshots.ps1 -ExePath (Resolve-Path .\dist\windows-password-manager.exe)
+```
+
+每次运行在 `E:\CodexBuild\windows-password-manager\diagnostics\v1.8-e2e` 下创建随机子目录。截图脚本复用完整回归，将四张图片写入同级 `v1.8-screenshots`，不自动替换仓库文件。

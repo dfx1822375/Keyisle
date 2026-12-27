@@ -77,13 +77,24 @@ unsafe extern "system" fn popup_escape_hook(code: i32, wparam: WPARAM, lparam: L
     }
 }
 
+// A GUI test must never activate the user's running instance.
+fn isolated_gui_test() -> bool {
+    std::env::var_os("PASSWORD_MANAGER_DATA_DIR").is_some()
+        && std::env::var("PASSWORD_MANAGER_TEST_RUN_KEY")
+            .is_ok_and(|key| key.starts_with(r"Software\PasswordHelperTests\GUI-Readme-"))
+}
+
+fn event_class() -> Vec<u16> {
+    wide(if isolated_gui_test() { "KeyisleReadmeEvents" } else { "PasswordManagerPrototypeEvents" })
+}
+
 pub fn watch_popup(popup: Option<usize>) -> Result<(), String> {
     unsafe {
         let mut window = NATIVE_WINDOW.load(Ordering::SeqCst) as HWND;
         if window.is_null() {
             window = FindWindowW(
-                wide("PasswordManagerPrototypeEvents").as_ptr(),
-                wide("PasswordManagerPrototypeEvents").as_ptr(),
+                event_class().as_ptr(),
+                event_class().as_ptr(),
             );
         }
         if window.is_null() {
@@ -440,7 +451,11 @@ impl Native {
             let mutex = CreateMutexW(
                 null_mut(),
                 0,
-                wide("Local\\WindowsPasswordManagerPrototype").as_ptr(),
+                wide(if isolated_gui_test() {
+                    r"Local\KeyisleReadme"
+                } else {
+                    r"Local\WindowsPasswordManagerPrototype"
+                }).as_ptr(),
             );
             if mutex.is_null() {
                 let _ = sender.send(Err(failure("无法创建单实例锁")));
@@ -451,8 +466,8 @@ impl Native {
                 let mut opened = false;
                 for _ in 0..40 {
                     let existing = FindWindowW(
-                        wide("PasswordManagerPrototypeEvents").as_ptr(),
-                        wide("PasswordManagerPrototypeEvents").as_ptr(),
+                        event_class().as_ptr(),
+                        event_class().as_ptr(),
                     );
                     if !existing.is_null() {
                         let mut process = 0;
@@ -472,7 +487,7 @@ impl Native {
                 return;
             }
             let instance = GetModuleHandleW(null_mut());
-            let class_name = wide("PasswordManagerPrototypeEvents");
+            let class_name = event_class();
             let class = WNDCLASSW {
                 lpfnWndProc: Some(window_proc),
                 hInstance: instance,
