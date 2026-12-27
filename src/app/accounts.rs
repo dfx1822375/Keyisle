@@ -585,7 +585,12 @@ pub(super) fn bind_entries(
                     match copy_res {
                         Ok(platform::ClipboardCopyOutcome::Confirmed(token)) => {
                             clip_state.set(ClipboardState::Confirmed(token));
-                            schedule_clipboard_clear(&clip_state, &timer_ref, clear_delay);
+                            schedule_clipboard_clear(
+                                Some(weak.clone()),
+                                &clip_state,
+                                &timer_ref,
+                                clear_delay,
+                            );
                             success(
                                 &ui,
                                 format!(
@@ -594,8 +599,17 @@ pub(super) fn bind_entries(
                             );
                         }
                         Ok(platform::ClipboardCopyOutcome::PendingConfirm(pending)) => {
-                            clip_state.set(ClipboardState::PendingConfirm(pending, Instant::now()));
-                            schedule_clipboard_clear(&clip_state, &timer_ref, clear_delay);
+                            clip_state.set(ClipboardState::PendingConfirm {
+                                pending,
+                                started: Instant::now(),
+                                warned: false,
+                            });
+                            schedule_clipboard_clear(
+                                Some(weak.clone()),
+                                &clip_state,
+                                &timer_ref,
+                                clear_delay,
+                            );
                             success(
                                 &ui,
                                 format!(
@@ -652,7 +666,12 @@ pub(super) fn bind_entries(
             match result {
                 Ok(platform::ClipboardCopyOutcome::Confirmed(token)) => {
                     clip_state.set(ClipboardState::Confirmed(token));
-                    schedule_clipboard_clear(&clip_state, &timer_ref, Duration::from_secs(15));
+                    schedule_clipboard_clear(
+                        Some(weak.clone()),
+                        &clip_state,
+                        &timer_ref,
+                        Duration::from_secs(15),
+                    );
                     let label = if copy_secret { "密码" } else { "用户名" };
                     success(
                         &ui,
@@ -660,8 +679,17 @@ pub(super) fn bind_entries(
                     );
                 }
                 Ok(platform::ClipboardCopyOutcome::PendingConfirm(pending)) => {
-                    clip_state.set(ClipboardState::PendingConfirm(pending, Instant::now()));
-                    schedule_clipboard_clear(&clip_state, &timer_ref, Duration::from_secs(15));
+                    clip_state.set(ClipboardState::PendingConfirm {
+                        pending,
+                        started: Instant::now(),
+                        warned: false,
+                    });
+                    schedule_clipboard_clear(
+                        Some(weak.clone()),
+                        &clip_state,
+                        &timer_ref,
+                        Duration::from_secs(15),
+                    );
                     let label = if copy_secret { "密码" } else { "用户名" };
                     success(
                         &ui,

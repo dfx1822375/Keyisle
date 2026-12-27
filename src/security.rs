@@ -331,6 +331,161 @@ pub fn generate_password(
     Ok(Zeroizing::new(text))
 }
 
+pub const CLIPBOARD_FAST_CONFIRM_WINDOW: Duration = Duration::from_secs(5);
+pub const CLIPBOARD_FAST_POLL: Duration = Duration::from_millis(100);
+pub const CLIPBOARD_SLOW_POLL: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfirmProbe<T> {
+    Confirmed(T),
+    Busy,
+    Replaced,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClipboardCleanupState<P, T> {
+    #[default]
+    Empty,
+    Confirmed(T),
+    PendingConfirm {
+        pending: P,
+        started: Instant,
+        warned: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClipboardStepOutcome {
+    pub done: bool,
+    pub next_interval: Duration,
+    pub warn_confirmation_delayed: bool,
+}
+
+impl<P: Copy, T: Copy> ClipboardCleanupState<P, T> {
+    /// Attempts immediate clearance (used on Lock Vault or app exit).
+    /// Never forgets `PendingConfirm` on `Busy`; only resets to `Empty` when confirmed cleared or replaced.
+    pub fn try_clear_now(
+        &mut self,
+        probe: impl FnOnce(P) -> ConfirmProbe<T>,
+        clear: impl FnOnce(T) -> bool,
+    ) -> bool {
+        match *self {
+            Self::Empty => true,
+            Self::Confirmed(token) => {
+                if clear(token) {
+                    *self = Self::Empty;
+                    true
+                } else {
+                    false
+                }
+            }
+            Self::PendingConfirm { pending, .. } => match probe(pending) {
+                ConfirmProbe::Confirmed(token) => {
+                    if clear(token) {
+                        *self = Self::Empty;
+                        true
+                    } else {
+                        *self = Self::Confirmed(token);
+                        false
+                    }
+                }
+                ConfirmProbe::Replaced => {
+                    *self = Self::Empty;
+                    true
+                }
+                ConfirmProbe::Busy => false,
+            },
+        }
+    }
+
+    /// Advances scheduled cleanup on a timer tick.
+    /// Retains `PendingConfirm` identity past 5s, backing off to 1s polling and emitting a one-time
+    /// risk warning instead of silently dropping cleanup or unconditionally wiping the clipboard.
+    pub fn step(
+        &mut self,
+        now: Instant,
+        deadline: Instant,
+        probe: impl FnOnce(P) -> ConfirmProbe<T>,
+        clear: impl FnOnce(T) -> bool,
+    ) -> ClipboardStepOutcome {
+        match *self {
+            Self::Empty => ClipboardStepOutcome {
+                done: true,
+                next_interval: CLIPBOARD_FAST_POLL,
+                warn_confirmation_delayed: false,
+            },
+            Self::Confirmed(token) => {
+                if now >= deadline && clear(token) {
+                    *self = Self::Empty;
+                    ClipboardStepOutcome {
+                        done: true,
+                        next_interval: CLIPBOARD_FAST_POLL,
+                        warn_confirmation_delayed: false,
+                    }
+                } else {
+                    ClipboardStepOutcome {
+                        done: false,
+                        next_interval: CLIPBOARD_FAST_POLL,
+                        warn_confirmation_delayed: false,
+                    }
+                }
+            }
+            Self::PendingConfirm {
+                pending,
+                started,
+                warned,
+            } => match probe(pending) {
+                ConfirmProbe::Confirmed(token) => {
+                    *self = Self::Confirmed(token);
+                    if now >= deadline && clear(token) {
+                        *self = Self::Empty;
+                        ClipboardStepOutcome {
+                            done: true,
+                            next_interval: CLIPBOARD_FAST_POLL,
+                            warn_confirmation_delayed: false,
+                        }
+                    } else {
+                        ClipboardStepOutcome {
+                            done: false,
+                            next_interval: CLIPBOARD_FAST_POLL,
+                            warn_confirmation_delayed: false,
+                        }
+                    }
+                }
+                ConfirmProbe::Replaced => {
+                    *self = Self::Empty;
+                    ClipboardStepOutcome {
+                        done: true,
+                        next_interval: CLIPBOARD_FAST_POLL,
+                        warn_confirmation_delayed: false,
+                    }
+                }
+                ConfirmProbe::Busy => {
+                    let timed_out =
+                        now.saturating_duration_since(started) > CLIPBOARD_FAST_CONFIRM_WINDOW;
+                    let warn_now = timed_out && !warned;
+                    if warn_now {
+                        *self = Self::PendingConfirm {
+                            pending,
+                            started,
+                            warned: true,
+                        };
+                    }
+                    ClipboardStepOutcome {
+                        done: false,
+                        next_interval: if timed_out {
+                            CLIPBOARD_SLOW_POLL
+                        } else {
+                            CLIPBOARD_FAST_POLL
+                        },
+                        warn_confirmation_delayed: warn_now,
+                    }
+                }
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -503,5 +658,165 @@ mod tests {
         let alpha = generate_password(16, false).unwrap();
         assert_eq!(alpha.len(), 16);
         assert!(alpha.chars().all(|c| c.is_ascii_alphanumeric()));
+    }
+
+    #[test]
+    fn clipboard_pending_confirm_retains_identity_past_timeout_and_never_wipes_replaced() {
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(15);
+
+        // 1. Busy for 1s then released -> confirms and clears at deadline.
+        let mut st = ClipboardCleanupState::PendingConfirm {
+            pending: 42u64,
+            started: start,
+            warned: false,
+        };
+        let mut clears = 0usize;
+        let out = st.step(
+            start + Duration::from_secs(1),
+            deadline,
+            |_| ConfirmProbe::Busy,
+            |_| {
+                clears += 1;
+                true
+            },
+        );
+        assert!(!out.done);
+        assert_eq!(out.next_interval, CLIPBOARD_FAST_POLL);
+        assert!(!out.warn_confirmation_delayed);
+        assert_eq!(clears, 0);
+
+        let out = st.step(
+            start + Duration::from_secs(2),
+            deadline,
+            |p| {
+                assert_eq!(p, 42);
+                ConfirmProbe::Confirmed(99u32)
+            },
+            |_| {
+                clears += 1;
+                true
+            },
+        );
+        assert!(!out.done);
+        assert_eq!(st, ClipboardCleanupState::Confirmed(99u32));
+        assert_eq!(clears, 0);
+
+        let out = st.step(
+            deadline,
+            deadline,
+            |_| unreachable!(),
+            |t| {
+                assert_eq!(t, 99u32);
+                clears += 1;
+                true
+            },
+        );
+        assert!(out.done);
+        assert_eq!(st, ClipboardCleanupState::Empty);
+        assert_eq!(clears, 1);
+
+        // 2. Busy > 5s (6s) -> retains PendingConfirm, warns once, backs off to 1s, clears once released.
+        let mut st = ClipboardCleanupState::PendingConfirm {
+            pending: 7u64,
+            started: start,
+            warned: false,
+        };
+        let mut clears = 0usize;
+        let out_6s = st.step(
+            start + Duration::from_secs(6),
+            deadline,
+            |_| ConfirmProbe::Busy,
+            |_| {
+                clears += 1;
+                true
+            },
+        );
+        assert!(!out_6s.done);
+        assert_eq!(out_6s.next_interval, CLIPBOARD_SLOW_POLL);
+        assert!(out_6s.warn_confirmation_delayed);
+        assert!(matches!(
+            st,
+            ClipboardCleanupState::PendingConfirm {
+                pending: 7,
+                warned: true,
+                ..
+            }
+        ));
+        assert_eq!(clears, 0);
+
+        // Subsequent busy tick at 7s does not repeat warning and still never clears.
+        let out_7s = st.step(
+            start + Duration::from_secs(7),
+            deadline,
+            |_| ConfirmProbe::Busy,
+            |_| {
+                clears += 1;
+                true
+            },
+        );
+        assert!(!out_7s.done);
+        assert_eq!(out_7s.next_interval, CLIPBOARD_SLOW_POLL);
+        assert!(!out_7s.warn_confirmation_delayed);
+        assert_eq!(clears, 0);
+
+        // Released at 16s (past deadline) -> confirms and clears immediately.
+        let out_rel = st.step(
+            start + Duration::from_secs(16),
+            deadline,
+            |_| ConfirmProbe::Confirmed(55u32),
+            |t| {
+                assert_eq!(t, 55u32);
+                clears += 1;
+                true
+            },
+        );
+        assert!(out_rel.done);
+        assert_eq!(st, ClipboardCleanupState::Empty);
+        assert_eq!(clears, 1);
+
+        // 3. Busy > 5s then Lock (try_clear_now) -> retains identity while busy, clears once released.
+        let mut st = ClipboardCleanupState::PendingConfirm {
+            pending: 11u64,
+            started: start,
+            warned: true,
+        };
+        let mut clears = 0usize;
+        assert!(!st.try_clear_now(|_| ConfirmProbe::Busy, |_| {
+            clears += 1;
+            true
+        }));
+        assert!(matches!(
+            st,
+            ClipboardCleanupState::PendingConfirm { pending: 11, .. }
+        ));
+        assert_eq!(clears, 0);
+        assert!(st.try_clear_now(|_| ConfirmProbe::Confirmed(88u32), |t| {
+            assert_eq!(t, 88u32);
+            clears += 1;
+            true
+        }));
+        assert_eq!(st, ClipboardCleanupState::Empty);
+        assert_eq!(clears, 1);
+
+        // 4. User overwrites clipboard while busy -> Replaced transitions to Empty without calling clear.
+        let mut st: ClipboardCleanupState<u64, u32> = ClipboardCleanupState::PendingConfirm {
+            pending: 12u64,
+            started: start,
+            warned: false,
+        };
+        let mut clears = 0usize;
+        let out = st.step(
+            start + Duration::from_secs(6),
+            deadline,
+            |_| ConfirmProbe::Replaced,
+            |_| {
+                clears += 1;
+                true
+            },
+        );
+        assert!(out.done);
+        assert_eq!(st, ClipboardCleanupState::Empty);
+        assert_eq!(clears, 0);
     }
 }

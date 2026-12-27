@@ -17,7 +17,10 @@ use std::{
 use windows_password_manager::{
     FillMode, InputUnit, csv_import, maintenance,
     search::WindowTitle,
-    security::{Grant, IdleSource, LockClock, ProtectedAction},
+    security::{
+        CLIPBOARD_FAST_POLL, ClipboardCleanupState, ConfirmProbe, Grant, IdleSource, LockClock,
+        ProtectedAction,
+    },
     session::{Session, VaultCache},
     settings,
     totp::{RolloverState, TotpConfig},
@@ -645,54 +648,65 @@ pub(super) struct UpdateController {
     pub(super) pending_launch: Option<PreparedUpdate>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum ClipboardState {
-    #[default]
-    Empty,
-    Confirmed(ClipboardToken),
-    PendingConfirm(PendingClipboard, Instant),
-}
+pub(super) type ClipboardState = ClipboardCleanupState<PendingClipboard, ClipboardToken>;
 
-pub(super) fn try_clear_clipboard_state(state: &Cell<ClipboardState>) -> bool {
-    match state.get() {
-        ClipboardState::Empty => true,
-        ClipboardState::Confirmed(token) => {
-            if platform::clear_clipboard_if_matches(token) {
-                state.set(ClipboardState::Empty);
-                true
-            } else {
-                false
-            }
-        }
-        ClipboardState::PendingConfirm(pending, started) => {
-            match platform::try_confirm_clipboard(pending) {
-                ClipboardConfirm::Confirmed(token) => {
-                    if platform::clear_clipboard_if_matches(token) {
-                        state.set(ClipboardState::Empty);
-                        true
-                    } else {
-                        state.set(ClipboardState::Confirmed(token));
-                        false
-                    }
-                }
-                ClipboardConfirm::Replaced => {
-                    state.set(ClipboardState::Empty);
-                    true
-                }
-                ClipboardConfirm::Busy => {
-                    if started.elapsed() > Duration::from_secs(5) {
-                        state.set(ClipboardState::Empty);
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-        }
+fn probe_platform_clipboard(pending: PendingClipboard) -> ConfirmProbe<ClipboardToken> {
+    match platform::try_confirm_clipboard(pending) {
+        ClipboardConfirm::Confirmed(token) => ConfirmProbe::Confirmed(token),
+        ClipboardConfirm::Busy => ConfirmProbe::Busy,
+        ClipboardConfirm::Replaced => ConfirmProbe::Replaced,
     }
 }
 
+pub(super) fn try_clear_clipboard_state(state: &Cell<ClipboardState>) -> bool {
+    let mut current = state.get();
+    let cleared =
+        current.try_clear_now(probe_platform_clipboard, platform::clear_clipboard_if_matches);
+    state.set(current);
+    cleared
+}
+
+fn arm_clipboard_tick(
+    ui_weak: Option<slint::Weak<AppWindow>>,
+    state: Rc<Cell<ClipboardState>>,
+    timer: Rc<Timer>,
+    deadline: Instant,
+    interval: Duration,
+) {
+    let timer_weak = Rc::downgrade(&timer);
+    timer.start(TimerMode::SingleShot, interval, move || {
+        let mut current = state.get();
+        let outcome = current.step(
+            Instant::now(),
+            deadline,
+            probe_platform_clipboard,
+            platform::clear_clipboard_if_matches,
+        );
+        state.set(current);
+        if outcome.warn_confirmation_delayed
+            && let Some(ui) = ui_weak.as_ref().and_then(slint::Weak::upgrade)
+        {
+            ui.set_status(
+                "剪贴板持续被其他程序占用，暂时无法确认自动清除；占用解除或锁库后仍将尝试安全清除。"
+                    .into(),
+            );
+        }
+        if !outcome.done
+            && let Some(timer) = timer_weak.upgrade()
+        {
+            arm_clipboard_tick(
+                ui_weak.clone(),
+                state.clone(),
+                timer,
+                deadline,
+                outcome.next_interval,
+            );
+        }
+    });
+}
+
 pub(super) fn schedule_clipboard_clear(
+    ui_weak: Option<slint::Weak<AppWindow>>,
     state: &Rc<Cell<ClipboardState>>,
     timer: &Rc<Timer>,
     delay: Duration,
@@ -704,53 +718,14 @@ pub(super) fn schedule_clipboard_clear(
     if delay.is_zero() && try_clear_clipboard_state(state) {
         return;
     }
-    let state = state.clone();
-    let timer_weak = Rc::downgrade(timer);
     let deadline = Instant::now() + delay;
-    timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-        let done = match state.get() {
-            ClipboardState::Empty => true,
-            ClipboardState::Confirmed(token) => {
-                if Instant::now() >= deadline && platform::clear_clipboard_if_matches(token) {
-                    state.set(ClipboardState::Empty);
-                    true
-                } else {
-                    false
-                }
-            }
-            ClipboardState::PendingConfirm(pending, started) => {
-                match platform::try_confirm_clipboard(pending) {
-                    ClipboardConfirm::Confirmed(token) => {
-                        state.set(ClipboardState::Confirmed(token));
-                        if Instant::now() >= deadline && platform::clear_clipboard_if_matches(token)
-                        {
-                            state.set(ClipboardState::Empty);
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    ClipboardConfirm::Replaced => {
-                        state.set(ClipboardState::Empty);
-                        true
-                    }
-                    ClipboardConfirm::Busy => {
-                        if started.elapsed() > Duration::from_secs(5) {
-                            state.set(ClipboardState::Empty);
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                }
-            }
-        };
-        if done {
-            if let Some(timer) = timer_weak.upgrade() {
-                timer.stop();
-            }
-        }
-    });
+    arm_clipboard_tick(
+        ui_weak,
+        state.clone(),
+        timer.clone(),
+        deadline,
+        CLIPBOARD_FAST_POLL,
+    );
 }
 
 pub(super) fn start_update_check(

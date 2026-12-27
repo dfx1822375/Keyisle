@@ -710,7 +710,12 @@ pub fn run() -> Result<(), String> {
                         }
                     }
                 }
-                schedule_clipboard_clear(&clip_state, &clip_timer, Duration::ZERO);
+                schedule_clipboard_clear(
+                    Some(main_weak.clone()),
+                    &clip_state,
+                    &clip_timer,
+                    Duration::ZERO,
+                );
                 platform::clear_session_token(&lock_layout_root);
                 session.borrow_mut().lock();
                 native_lock.set_unlocked(false);
