@@ -31,6 +31,10 @@ pub(super) fn bind(ui: &AppWindow, current: &Rc<RefCell<State>>, jobs: &JobDispa
         let Some(ui) = weak.upgrade() else { return };
         let candidate = {
             let mut st = state.borrow_mut();
+            if index == -1 {
+                clear(&ui, &mut st);
+                return;
+            }
             if !active(&ui, &st) || index as usize >= st.qr_candidates.len() {
                 return;
             }
@@ -43,6 +47,9 @@ pub(super) fn bind(ui: &AppWindow, current: &Rc<RefCell<State>>, jobs: &JobDispa
         ui.set_edit_totp_input(candidate.uri.as_str().into());
         ui.set_edit_dirty(true);
         ui.invoke_edit_totp_changed();
+        if ui.get_edit_totp_error().is_empty() {
+            ui.set_qr_message(candidate.confirmation().into());
+        }
     });
     let weak = ui.as_weak();
     let state = current.clone();
@@ -160,20 +167,21 @@ pub(super) fn finish(
             .qr_candidates
             .iter()
             .enumerate()
-            .map(|(i, c)| {
-                format!(
-                    "{}. {} · {} 位 / {} 秒",
-                    i + 1,
-                    c.label,
-                    c.meta.digits,
-                    c.meta.period
-                )
-                .into()
+            .map(|(i, c)| super::QrRow {
+                label: format!("{}. {}", i + 1, c.label).into(),
+                meta: format!("{} 位 · {}s", c.meta.digits, c.meta.period).into(),
             })
-            .collect::<Vec<slint::SharedString>>();
+            .collect::<Vec<_>>();
         ui.set_qr_labels(std::rc::Rc::new(slint::VecModel::from(labels)).into());
     }
     if scan.skipped > 0 {
-        ui.set_qr_message(format!("已跳过 {} 个不支持的令牌。", scan.skipped).into())
+        ui.set_qr_message(
+            format!(
+                "{} 已跳过 {} 个不支持的令牌。",
+                ui.get_qr_message(),
+                scan.skipped
+            )
+            .into(),
+        )
     }
 }

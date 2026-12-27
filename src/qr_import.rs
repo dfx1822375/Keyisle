@@ -103,6 +103,30 @@ pub struct QrTotpCandidate {
     pub meta: TotpMeta,
 }
 
+impl QrTotpCandidate {
+    pub fn confirmation(&self) -> String {
+        let account = &self.account;
+        let masked = if let Some((name, domain)) = account.split_once('@') {
+            format!("{}***@{domain}", name.chars().next().unwrap_or('*'))
+        } else if account.chars().count() > 8 {
+            format!("{}***", account.chars().take(2).collect::<String>())
+        } else {
+            account.clone()
+        };
+        let source = if account.is_empty() {
+            self.label.clone()
+        } else if self.issuer.is_empty() || self.issuer == *account {
+            masked
+        } else {
+            format!("{} · {masked}", self.issuer)
+        };
+        format!(
+            "已导入两步验证：{source}（{} 位 / {} 秒）",
+            self.meta.digits, self.meta.period
+        )
+    }
+}
+
 #[derive(Default)]
 pub struct Scan {
     pub candidates: Vec<QrTotpCandidate>,
@@ -368,6 +392,26 @@ mod tests {
                     .unwrap()
                     .secret_normalized(),
                 "JBSWY3DPEHPK3PXP"
+            );
+        }
+    }
+    #[test]
+    fn confirmation_masks_accounts_and_rejects_secret_labels() {
+        for (label, expected) in [
+            (
+                "Orbit:alice%40example.invalid",
+                "Orbit · a***@example.invalid",
+            ),
+            ("工作室:很长的账号测试字符串", "工作室 · 很长***"),
+            ("Orbit:Demo", "Orbit · Demo"),
+            ("JBSWY3DPEHPK3PXP", "两步验证 1"),
+        ] {
+            let mut scan = Scan::default();
+            scan.payload(&format!("otpauth://totp/{label}?secret=JBSWY3DPEHPK3PXP"))
+                .unwrap();
+            assert_eq!(
+                scan.candidates[0].confirmation(),
+                format!("已导入两步验证：{expected}（6 位 / 30 秒）")
             );
         }
     }

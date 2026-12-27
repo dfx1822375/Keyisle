@@ -590,6 +590,7 @@ export component Button inherits Rectangle {
         }
         label := Text {
             text: root.text;
+            min-width: 0px;
             font-size: root.label-font-size;
             font-weight: root.primary || root.selected ? 600 : 500;
             color: root.fg;
@@ -1070,7 +1071,7 @@ export component TotpSecretField inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
             height: Theme.control-height;
-            border-radius: Theme.control-radius;
+            border-radius: 4px;
             border-width: 1px;
             border-color: secret-input.has-focus ? Theme.brand.with-alpha(0.55) : Theme.glass-control-line;
             background: Theme.glass-input;

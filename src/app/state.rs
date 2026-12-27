@@ -793,7 +793,8 @@ pub(super) fn cancel_auth(ui: &AppWindow, state: &mut State) {
     }
     ui.set_verification_active(false);
     ui.set_verify_master("".into());
-    ui.set_verification_label("".into());
+    ui.set_verification_action("".into());
+    ui.set_verification_target("".into());
     reset_secret_masks(ui);
 }
 
@@ -866,7 +867,8 @@ pub(super) fn authorize(ui: &AppWindow, state: &mut State, action: ProtectedActi
         ProtectedAction::Fill(_, FillMode::Both) => "连填用户名和密码",
         ProtectedAction::Fill(_, FillMode::Totp) => "填入两步验证码",
     };
-    ui.set_verification_label(format!("{operation} · {title}").into());
+    ui.set_verification_action(operation.into());
+    ui.set_verification_target(title.into());
     ui.set_status("".into());
     false
 }

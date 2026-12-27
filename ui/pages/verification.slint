@@ -2,7 +2,9 @@ import { Theme, GlassBackdrop, SectionCard, PageHeading, KeyHint, StatusBanner, 
 
 export component VerificationPage inherits GlassBackdrop {
     in property <bool> working;
-    in property <string> verification-label;
+    in property <string> verification-action;
+    in property <string> verification-target;
+    private property <color> panel: Theme.dark ? #202b39ed : #f8fbfff0;
     in property <string> status;
     in-out property <int> verify-source;
     in-out property <string> verify-master;
@@ -31,28 +33,29 @@ export component VerificationPage inherits GlassBackdrop {
             return reject;
         }
         VerticalLayout {
-            padding: 18px; spacing: 9px;
+            padding: 16px; spacing: 7px;
             PageHeading {
                 padding-right: 76px;
                 icon: @image-url("../../assets/icons/shield.svg");
                 title: "敏感项验证";
             }
             SectionCard {
-                height: 54px;
+                height: 88px; background: root.panel;
                 Rectangle {
                     x: 0px; y: 10px; width: 3px; height: parent.height - 20px;
                     border-radius: 1.5px; background: Theme.brand;
                     accessible-role: none;
                 }
                 VerticalLayout {
-                    padding: 9px; padding-left: 14px; spacing: 3px;
-                    Text { text: root.verification-label; font-weight: 600; overflow: elide; color: Theme.ink; }
-                    Text { text: "验证通过后，仅授权上方所列的本次操作。"; font-size: 11.5px; overflow: elide; color: Theme.muted; }
+                    padding: 8px; padding-left: 14px; spacing: 2px;
+                    Text { text: root.verification-action; font-size: 12px; font-weight: 600; color: Theme.brand; }
+                    Text { text: root.verification-target; font-size: 14px; font-weight: 700; wrap: char-wrap; max-lines: 2; overflow: elide; color: Theme.ink; vertical-alignment: center; }
+                    Text { text: "验证通过后，仅授权上方所列的本次操作。"; font-size: 11.5px; overflow: elide; color: Theme.text; }
                 }
             }
             SectionCard {
                 specular: false;
-                background: Theme.glass-track;
+                background: root.panel;
                 border-color: Theme.glass-line;
                 height: 42px;
                 border-radius: 11px;
@@ -71,9 +74,9 @@ export component VerificationPage inherits GlassBackdrop {
                 KeyHint { keys: "Enter"; action: "验证"; }
             }
             Rectangle {
-                height: Theme.control-height;
+                min-height: Theme.control-height; vertical-stretch: 1;
                 verification-input := SecretField {
-                    visible: root.verify-source == 2;
+                    visible: root.verify-source == 2; y: (parent.height - self.height) / 2;
                     text <=> root.verify-master;
                     mask-serial: root.secret-serial;
                     placeholder-text: "密码库主密码";
@@ -83,22 +86,23 @@ export component VerificationPage inherits GlassBackdrop {
                 }
                 if root.verify-source != 2: SectionCard {
                     specular: false;
-                    background: Theme.glass-card-muted;
+                    background: root.panel;
                     border-color: Theme.glass-line-subtle;
                     border-radius: 10px;
                     HorizontalLayout {
-                        padding-left: 12px; padding-right: 12px;
-                        Text {
-                            text: "点击下方按钮后，在 Windows 安全窗口验证当前账户身份。";
-                            color: Theme.muted; font-size: 12px; vertical-alignment: center; wrap: word-wrap;
+                        alignment: center; spacing: 10px;
+                        Image { source: @image-url("../../assets/icons/shield.svg"); width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.brand; }
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: root.verify-source == 0 ? "使用 Windows 账户密码" : "使用 PIN 或 Windows Hello"; color: Theme.ink; font-weight: 600; font-size: 12px; }
+                            Text { text: "在 Windows 安全窗口中确认当前账户身份。"; color: Theme.text; font-size: 12px; }
                         }
                     }
                 }
             }
             if root.status != "": StatusBanner { text: root.status; success: false; compact: root.compact; }
-            Rectangle { vertical-stretch: 1; min-height: 0px; }
             SectionCard {
-                border-radius: 12px;
+                border-radius: 12px; background: root.panel;
                 HorizontalLayout {
                     padding: 5px; padding-left: 6px; padding-right: 6px;
                     spacing: 8px;
@@ -107,7 +111,7 @@ export component VerificationPage inherits GlassBackdrop {
                     Button { subtle: true; text: "取消验证"; clicked => { root.cancel-verification(); } }
                     Button {
                         text: root.verify-source == 0 ? "打开 Windows 验证" : root.verify-source == 1 ? "Windows PIN / Hello" : "验证主密码";
-                        primary: true;
+                        primary: true; width: 166px;
                         label-padding: 16px;
                         enabled: !root.working;
                         clicked => { root.verify-selected(); }

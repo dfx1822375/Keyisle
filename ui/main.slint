@@ -1,7 +1,7 @@
 import { Palette } from "std-widgets.slint";
 
 import { Theme, Surface, Button, WindowControl, StrengthHint } from "components.slint";
-import { FillAction, EntryRow, BackupRow, TargetDetail } from "types.slint";
+import { FillAction, EntryRow, QrRow, BackupRow, TargetDetail } from "types.slint";
 import { AccountsPage } from "pages/accounts.slint";
 import { UnlockPage } from "pages/unlock.slint";
 import { EditorPage } from "pages/editor.slint";
@@ -13,7 +13,7 @@ import { ResetModal, CsvModal, DiscardModal } from "pages/overlays.slint";
 import { DetailsPage } from "pages/details.slint";
 import { AboutPage } from "pages/about.slint";
 
-export { StrengthHint, FillAction, EntryRow, BackupRow, TargetDetail }
+export { StrengthHint, FillAction, EntryRow, QrRow, BackupRow, TargetDetail }
 
 export component AppWindow inherits Window {
     in property <bool> compact;
@@ -195,7 +195,9 @@ export component AppWindow inherits Window {
             root.is-maximized = false;
         }
     }
-    in-out property <string> verification-label;
+    in property <string> verification-action;
+    in property <string> verification-target;
+    out property <string> verification-label: root.verification-action + " · " + root.verification-target;
     in-out property <string> verify-master;
     in-out property <bool> reset-open;
     in-out property <bool> reset-confirmed;
@@ -362,7 +364,7 @@ export component AppWindow inherits Window {
     in property <int> edit-totp-period: 30;
     in property <string> edit-totp-error;
     in property <bool> qr-busy;
-    in property <[string]> qr-labels;
+    in property <[QrRow]> qr-labels;
     in property <string> qr-message;
     callback scan-qr(int);
     callback choose-qr(int);
@@ -677,7 +679,8 @@ export component AppWindow inherits Window {
             width: parent.width; height: parent.height;
             compact: root.compact;
             working: root.working;
-            verification-label: root.verification-label;
+            verification-action: root.verification-action;
+            verification-target: root.verification-target;
             status: root.status;
             verify-source <=> root.verify-source;
             verify-master <=> root.verify-master;

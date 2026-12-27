@@ -1,4 +1,5 @@
-import { LineEdit, TextEdit, CheckBox } from "std-widgets.slint";
+import { QrRow } from "../types.slint";
+import { LineEdit, TextEdit, CheckBox, ScrollView } from "std-widgets.slint";
 import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, TotpSecretField, FormScrollView, GlassComboBox } from "../components.slint";
 
 export component EditorPage inherits GlassBackdrop {
@@ -36,7 +37,7 @@ export component EditorPage inherits GlassBackdrop {
     callback activity();
     callback generate-password();
     in property <bool> qr-busy;
-    in property <[string]> qr-labels;
+    in property <[QrRow]> qr-labels;
     in property <string> qr-message;
     callback scan-qr(int);
     callback choose-qr(int);
@@ -181,9 +182,9 @@ export component EditorPage inherits GlassBackdrop {
                                 }
                             }
                             HorizontalLayout {
-                                spacing: 6px;
+                                spacing: 6px; alignment: start;
                                 for caption[i] in ["剪贴板识码", "从图片识码", "识别屏幕"]: Button {
-                                    text: caption; height: 28px; label-padding: 6px; label-font-size: 12px;
+                                    text: caption; height: 28px; label-padding: 12px; horizontal-stretch: 0; label-font-size: 12px;
                                     enabled: !root.ui-blocked && !root.qr-busy;
                                     clicked => { root.scan-qr(i); }
                                 }
@@ -192,10 +193,27 @@ export component EditorPage inherits GlassBackdrop {
                                 text: root.qr-busy ? "正在本机识别…" : root.qr-message;
                                 font-size: 12px; color: Theme.muted; wrap: word-wrap;
                             }
-                            for caption[i] in root.qr-labels: Button {
-                                text: caption; height: 28px; label-font-size: 12px;
-                                enabled: !root.ui-blocked;
-                                clicked => { root.choose-qr(i); }
+                            if root.qr-labels.length > 0: SectionCard {
+                                height: 44px + min(160px, root.qr-labels.length * 32px);
+                                VerticalLayout {
+                                    padding: 6px; spacing: 4px;
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        Text { text: "请选择一个验证器（" + root.qr-labels.length + "）"; color: Theme.ink; font-size: 12px; vertical-alignment: center; }
+                                        Button { text: "取消选择"; height: 26px; subtle: true; clicked => { root.choose-qr(-1); } }
+                                    }
+                                    candidates := ScrollView {
+                                        content-width: self.visible-width;
+                                        content-height: root.qr-labels.length * 32px;
+                                        for item[i] in root.qr-labels: Button {
+                                            x: 0px; y: i * 32px; width: candidates.visible-width - 16px;
+                                            min-width: 0px; menu: true; text: item.label; shortcut: item.meta;
+                                            accessible-label: item.label + "，" + item.meta;
+                                            enabled: !root.ui-blocked;
+                                            clicked => { root.choose-qr(i); }
+                                        }
+                                    }
+                                }
                             }
                             TotpSecretField {
                                 enabled: !root.ui-blocked;
