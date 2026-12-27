@@ -458,3 +458,18 @@ Windows 桌面测试使用隔离密码库和测试注册表。补充回归使用
 - Windows 隔离界面测试通过。覆盖筛选后的选择清理、敏感批次取消与主密码复验、删除前后备份清单一致、备份错密与取消，以及精确删除勾选文件。
 - Windows 安装回归通过。覆盖旧库兼容、运行中升级、占用文件保护、卸载和重装。安装向导在 150% 缩放下实拍核对标志和字标。
 - 双语 README 使用新版 Slint 界面的 2× 无损渲染图，全部使用合成账号。
+
+## 2026-12-27 架构整理、离线 2FA（TOTP）与智能回车验证
+
+本轮完成核心架构模块拆分与 `SNAPSHOT_FILES` 归口、离线 RFC 4226/6238 两步验证（2FA / TOTP）、剪贴板所有权与 Nonce 延迟确认修复（`f73dee2`），以及快填悬浮框智能回车默认路由与跨周期防过期（`12247db`）。
+
+| 检查范围 | 结果与证据 |
+| --- | --- |
+| 核心 Rust 单元测试 | `bash scripts/test-core.sh` **66 项通过，0 失败，0 警告**（覆盖 RFC 6238 测试向量、Base32/`otpauth://` 解析、`credential_totp` 外键与级联校验、三态无损保存、CSV `login_totp`/`totp` 导入回滚、`allows_session_fill` 排除 `FillMode::Totp`、智能回车决策与跨周期等待状态机、剪贴板 Nonce 清理与 `SNAPSHOT_FILES` 回滚） |
+| 打包与发布脚本测试 | `python3 -m unittest scripts/test_package_release.py` **4 项通过，0 失败** |
+| Windows x64 Release LTO 构建 | `bash scripts/build-windows.sh` **0 错误，0 警告**；产物 `19,292,160` 字节，SHA-256 `2ddc06f49a4b894ff72b463f6bf9e3728a181a845610ad3850500d649422580b` |
+| Windows 11 实机 E2E（Phase 2 / Round 3.1） | 隔离密码库 `verify-phase2-r31.ps1` **43/43 PASS**（涵盖 2FA 创建、无损编辑、清除、`TotpSecretField` 快捷键与 UIA 文本抑制、详情页遮罩/显示/临时复制清理、敏感 2FA 即使开启 `session-fill` 仍强制验证、可点击底部 2FA 按钮、CSV 导入与锁库清理） |
+| Windows 11 实机 E2E（智能回车 2FA） | 隔离密码库 `verify-smart-enter.ps1` **14/14 PASS**（涵盖纯 2FA 账号 `Enter` 直接填 6 位验证码、普通密码+2FA 账号 `Enter` 填密码后同应用 120 秒内再次呼出 `Enter` 自动切 2FA 与 `Alt+Enter` 反向填密码、底部按钮提示与 `2FA · 回车` 徽标状态、以及 `<= 1s` 跨周期等待） |
+| 代码复核与边界核查 | 经过多轮独立代码审查（含常驻 Codex Round 1–3.2 正式签收，0 个未决 P0/P1/P2）；`git diff --check` 无异常，`src/update.rs` 签名更新链路未改动 |
+
+本轮仍待人工在真实日常环境复核：真实中文输入法（如微软拼音/搜狗）候选词按回车确认不误触发快填、具备 Windows Hello 硬件设备的真实验证成功路径、以及真实多显示器/不同 DPI 切换。自动化测试与代码复核不等于第三方独立安全审计。

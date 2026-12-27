@@ -71,8 +71,9 @@ Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+A
 
 - **Live Windows Acrylic** layers the frameless interface over the desktop on compatible DX12 systems. Keyisle falls back to software rendering when a compatible GPU is unavailable.
 - **Keyboard search** supports Chinese text, full pinyin, initials, and typo-tolerant matching. With an empty query, pinned accounts come first, followed by window-title matches and recent fills.
-- **Clipboard-free fill** types credentials directly. Form submission stays under your control. A protected copy from the details page clears after 15 seconds or when the vault locks.
-- **Encrypted migration and backups** cover CSV imports from Chrome, Edge, Bitwarden, and KeePass, with duplicate detection and an encrypted backup before import.
+- **Built-in offline 2FA (TOTP)** supports RFC 4226/6238 (`SHA1`/`SHA256`/`SHA512`, 6/8 digits, 15–120s period) inside the same encrypted vault. Accounts with 2FA display a `2FA` badge, edit losslessly without reloading old secrets, and stay masked in Details until revealed.
+- **Clipboard-free fill & Smart Enter** type credentials directly without touching the clipboard, and never auto-submit forms. `Enter` automatically switches to the 2FA code for pure-2FA accounts, follow-up 2FA steps (within 120s in the same app), or 2FA-titled windows, and waits across a `<= 1s` rollover boundary so expiring codes are not typed right before turnover.
+- **Encrypted migration and backups** cover CSV imports from Chrome, Edge, Bitwarden (including `login_totp`), and KeePass (or generic `totp`), with duplicate detection, invalid-TOTP skip reporting, and an encrypted backup before import.
 - **Sensitive entries** offer per-action verification with your Windows password, PIN / Hello, or vault master password. Screen capture protection is optional.
 
 ---
@@ -81,12 +82,13 @@ Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+A
 
 | Security Area | Behavior & Boundaries |
 | :--- | :--- |
-| **Vault Encryption** | Local SQLCipher database; master password requires at least 10 characters and cannot be recovered if forgotten |
-| **Credential Input** | Unicode simulated keystrokes with zero clipboard usage; elevated apps and secure desktops may reject simulated input |
-| **Protected Copy** | Excluded from Windows Clipboard History and cleared after 15 seconds or when the vault locks |
-| **Sensitive Entries** | Verification is required by default. In Settings → Security, you can skip verification for Quick Fill only while both Windows and the vault are unlocked. Anyone using your session could fill a password into a plain text field. Lock the vault before stepping away. |
-| **Capture & Session Lock** | Optional `WDA_EXCLUDEFROMCAPTURE`; Windows lock, sleep, session disconnect, and idle timeout lock automatically |
-| **Backup & Reset** | Auto-backup before edits and CSV imports; factory reset clears managed files while preserving external exports (not secure erasure) |
+| **Vault Encryption** | Local SQLCipher database; master password requires at least 10 characters and cannot be recovered if forgotten. TOTP secrets and account passwords share the same vault key (if the vault is compromised, both are exposed); valid TOTP codes require accurate system time |
+| **Credential Input** | Unicode simulated keystrokes with zero clipboard usage; expiring TOTP codes (`<= 1s` remaining) wait for the next step before typing; elevated apps and secure desktops may reject simulated input |
+| **Protected Copy** | Excluded from Windows Clipboard History and cleared after 15 seconds (or `min(15s, remaining)` for TOTP) or on vault lock. Verified by clipboard ownership, sequence number, and a per-copy private nonce so user-overwritten content is preserved; prolonged external clipboard locks may delay auto-clear until released |
+| **Sensitive Entries** | Verification is required by default. In Settings → Security, you can skip verification for password/username Quick Fill while both Windows and the vault are unlocked, **but sensitive 2FA Quick Fill always requires per-action verification**. Lock the vault before stepping away |
+| **TOTP Secret Input** | Dedicated `TotpSecretField` blocks Copy/Cut/Undo/Redo shortcuts, suppresses UIA text/value exposure, and destroys editor state on close/lock (cannot guarantee immunity on a compromised OS) |
+| **Capture & Session Lock** | Optional `WDA_EXCLUDEFROMCAPTURE`; idle timeout locks automatically; lock on Windows lock/sleep/session disconnect and DPAPI-backed stay-unlocked across restarts are configurable in Settings → Security |
+| **Backup & Reset** | Auto-backup before edits and CSV imports; removing or replacing a TOTP secret does not retroactively erase old secrets from earlier encrypted backups; factory reset clears managed files while preserving external exports (not secure erasure) |
 | **Update Integrity** | Embedded public key verifies ECDSA P-256 signed `update.json`, version monotonicity, and installer SHA-256 |
 
 > Transparency note: Keyisle has not undergone an independent third-party security audit. Automated checks cannot replace an audit or defend against a compromised OS. See the [validation record](docs/validation.md), [storage & backup guide](docs/storage.md), and [installation guide](docs/installation.md).
@@ -99,12 +101,12 @@ Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+A
 | :--- | :---: | :--- |
 | **Open Quick-Fill Popup** | `Ctrl+Alt+P` | Configurable via live shortcut recording in Settings |
 | **Move Selection** | `↑` / `↓` | Works in both Main Window and Quick Fill |
-| **Fill Password Only** | `Enter` | Never auto-submits login forms |
+| **Smart Fill (Password or 2FA)** | `Enter` | Fills password by default; auto-switches to 2FA for pure-2FA accounts, within 120s after filling the same account in the same app, or on 2FA-titled windows (shown in the footer & `2FA · 回车` badge; never auto-submits) |
 | **Fill Username Only** | `Ctrl+Enter` | Handy for two-step login pages |
 | **Fill Username → Tab → Password** | `Shift+Enter` | Trigger from the username field |
+| **Fill 2FA Code / View Details** | `Alt+Enter` | In Quick Fill, fills the 2FA code (or reverses to password when Smart Enter defaults to 2FA; also clickable in the footer); in Main Window, opens read-only Details with masked password & 2FA code |
 | **Open Main Window** | `Ctrl+Shift+M` | Switch directly from Quick Fill |
 | **Dismiss Popup** | `Esc` | Works even while another ordinary app has focus |
-| **View Account Details** | `Alt+Enter` | Opens read-only view with masked password |
 | **Edit Account** | Double-click / `F2` | Sensitive entries require verification first |
 | **Account Context Menu** | Right-click / `Shift+F10` | Pin (up to 5), view, edit, or delete |
 | **Switch Verification Method** | `Tab` / `Shift+Tab` | Cycles Windows password, PIN / Hello, and master key |
@@ -130,14 +132,14 @@ Program files default to `%LOCALAPPDATA%\Programs\Keyisle` and vaults/preference
 1. Launch Keyisle and set a master password of at least 10 characters to create your encrypted local vault.
 2. Click **Add account** on the right of the glass dock (or import existing entries via **More → Import CSV** from Chrome, Edge, Bitwarden, or KeePass).
 3. Click the login field in your browser or desktop app and press `Ctrl+Alt+P`.
-4. Search by text, pinyin, or initials, then press `Enter`, `Ctrl+Enter`, or `Shift+Enter` to fill.
+4. Search by text, pinyin, or initials, then press `Enter`, `Ctrl+Enter`, `Shift+Enter`, or `Alt+Enter` (2FA) to fill.
 
 ### Build from Source (WSL2 → Windows x64)
 
 Prerequisites: Rust (1.92+), LLVM including `llvm-rc`, `cargo-xwin`, and Python 3 (plus NSIS for building the installer). Build caches default to `E:\CodexBuild\windows-password-manager` and can be overridden with `PASSWORD_MANAGER_BUILD_ROOT`.
 
 ```bash
-# Run all 44 core Rust unit tests
+# Run all 66 core Rust unit tests
 bash scripts/test-core.sh
 
 # Cross-compile the Windows x64 Release binary
@@ -159,7 +161,7 @@ All preferences save atomically in one action with automatic snapshot rollback o
 | **Appearance Mode** | `Follow System` · `Light` · `Dark` |
 | **Color Palettes (8)** | **Dual-tone**: `Aurora (Default)` · `Sunset` · `Forest` · `Amber`<br />**Classic**: `Teal` · `Blue` · `Violet` · `Graphite` |
 | **Window Background** | Local PNG / JPEG image + live interface transparency slider (auto-frosted in Quick Fill) |
-| **Auto-Lock Policy** | `1` / `5 (Default)` / `15` / `30` / `60 min` · Basis: `Computer Idle` or `Vault Idle` |
+| **Auto-Lock & Security** | Idle timeout `1` / `5 (Default)` / `15` / `30` / `60 min` (`Computer Idle` or `Vault Idle`) · Lock on system lock/sleep/disconnect · Optional DPAPI stay-unlocked · Optional `session-fill` (excludes sensitive 2FA) |
 | **Privacy Protection** | Optional window screen-capture protection (`WDA_EXCLUDEFROMCAPTURE`) |
 | **Backups & Startup** | Custom default backup folder · Launch at logon (optional tray start) · Background update checks |
 
@@ -167,7 +169,7 @@ All preferences save atomically in one action with automatic snapshot rollback o
 
 ## Tech Stack
 
-- **Core & Encryption**: [Rust 2024](https://www.rust-lang.org/), [SQLCipher](https://www.zetetic.net/sqlcipher/) (`rusqlite`), [`zeroize`](https://docs.rs/zeroize/), [`pinyin`](https://docs.rs/pinyin/)
+- **Core & Encryption**: [Rust 2024](https://www.rust-lang.org/), [SQLCipher](https://www.zetetic.net/sqlcipher/) (`rusqlite`), RustCrypto (`hmac`, `sha1`, `sha2` for offline RFC 4226/6238 TOTP), [`zeroize`](https://docs.rs/zeroize/), [`pinyin`](https://docs.rs/pinyin/)
 - **UI & Rendering**: [Slint 1.18](https://slint.dev/), `femtovg-wgpu` (DX12 DirectComposition transparent swapchain) with automatic `renderer-software` fallback
 - **Windows Integration**: [`windows-rs`](https://github.com/microsoft/windows-rs) & [`windows-sys`](https://crates.io/crates/windows-sys) (DWM / Acrylic, Windows Hello / WinRT, UIA / AccessKit, system tray, global hotkeys)
 - **Iconography**: Liquid-crystal key SVG sources in `assets/keyisle*.svg`, compiled into multi-DPI `.ico` and installer artwork via `scripts/generate-icon.ps1`

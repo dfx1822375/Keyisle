@@ -132,3 +132,42 @@ appearance.txt 记录 system/light/dark；window.txt 保存正常窗口的工作
 应用键只使用规范化进程文件名，不保存完整程序路径或窗口标题。应用排序不作为安全边界，也不证明 Chrome 的域名。详情仅在需要的验证通过后读取，状态离开和锁定时清空 UI 中的秘密；查看、编辑、删除与填充使用不同单次授权动作。
 
 安装文件与用户数据分离；默认数据目录继续为 %LOCALAPPDATA%\PasswordHelper。安装和卸载不处理此目录，完整还原仍由应用中当前主密码验证及持久提交清单完成。
+
+## 内置两步验证（2FA / TOTP）与设置归口
+
+### `credential_totp` 附表与双向兼容
+
+在现有 SQLCipher 数据库内新增 `credential_totp` 附表，用于保存离线 RFC 4226/6238 TOTP 配置：
+
+- `credential_id INTEGER PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE`
+- `secret TEXT NOT NULL`（标准化 Base32 密钥，解码长度 10–64 字节 / 80–512 位）
+- `algorithm TEXT NOT NULL DEFAULT 'SHA1' CHECK(algorithm IN ('SHA1','SHA256','SHA512'))`
+- `digits INTEGER NOT NULL DEFAULT 6 CHECK(digits IN (6,8))`
+- `period INTEGER NOT NULL DEFAULT 30 CHECK(period BETWEEN 15 AND 120)`
+
+数据库继续保持 `PRAGMA user_version = 2`，确保向旧版（如 `v1.6.3`）回退时的双向读取兼容：旧版忽略 `credential_totp` 附表，新版每次打开库时校验 `PRAGMA foreign_keys`、`credential_totp` 完整列定义、主键、`NOT NULL` 与 `PRAGMA foreign_key_list` 的 `ON DELETE CASCADE` 关系，并执行 `PRAGMA foreign_key_check` 与 ROWID 复用孤儿记录检测。
+
+### 无损三态编辑、密钥输入与 CSV 导入
+
+- 账号更新采用无损三态（`Keep` / `Set` / `Clear`），与 `credentials` 表在同一 `Immediate` 事务中原子提交；编辑已有账号时不把旧 TOTP 密钥回填到 UI，避免误清或多余明文驻留。
+- 密钥输入使用独立控件 `TotpSecretField`，拦截 `Ctrl+C`/`Ctrl+X`/`Ctrl+Z`/`Ctrl+Y` 等复制/剪切/撤销/重做组合，并在隐藏与明文切换状态下均抑制 Slint AccessKit/UIA 文本暴露；关闭编辑框、取消或锁库时销毁编辑实例。
+- 摘要列表仅暴露 `has_totp` 布尔标记，不加载密钥；详情页默认遮罩验证码，按需显示并每秒刷新倒计时，点击复制使用防历史临时复制。
+- CSV 导入支持 Bitwarden 的 `login_totp` 与通用 `totp` 列（同时存在且值冲突时拒绝覆盖并报错），去重后统计跳过无效 TOTP 条数，并通过 `import_many_records` 事务批量写入账号与合法 TOTP。
+
+### 敏感授权、智能回车与跨周期防过期
+
+- `ProtectedAction::allows_session_fill` 严格排除 `FillMode::Totp`：即使在设置中开启“敏感项快填复用 Windows 已解锁会话”，敏感账号的 2FA 填充仍强制逐次验证。
+- TOTP 使用独立按键通道 `totp_input_units` 与即时按需生成，仅在校验目标窗口、焦点、会话代次、`data_revision`、`TotpMeta` 与 `lock_signal` 均有效后才生成并键入验证码。
+- 当当前验证码剩余时间 `<= 1 秒` 时自动等待至下一时间步后再生成并填入（等待上限 `MAX_ROLLOVER_WAIT = 2s`，总挂起上限 `MAX_PENDING_FILL_AGE = 10s`），避免刚填入即过期；若系统时钟异常跳变或目标失焦则立即取消。
+- 快填悬浮框支持智能回车默认路由：纯 2FA 账号（无密码）、同应用 120 秒内刚成功填充同一账号密码/连填后的续步场景（`RECENT_PASSWORD_FILL_WINDOW = 120s`），或目标窗口标题明确包含 2FA/OTP/验证码提示时，`Enter` 自动切换为填 2FA，`Alt+Enter`（或点击底部按钮）在密码+2FA 账号上反向填入密码；列表与底部栏实时展示状态，绝不自动提交表单。
+
+### 剪贴板所有权校验与精确清理
+
+- 详情页临时复制使用 Windows 剪贴板所有权、最终 `CloseClipboard()` 后的序列号，以及每笔复制生成的私有剪贴板格式 `KeyisleClipboardCopyNonce` 进行归属确认。
+- 密码临时复制在 15 秒后清理，TOTP 临时复制按 `min(15s, 剩余有效期)` 亚秒级定时清理，锁库时立即尝试清理。
+- 若用户在到期前手动复制了其他内容，序列号与 Nonce 不匹配，程序绝不清除用户新剪贴板内容；若外部程序长时间占用剪贴板导致延迟确认超过 5 秒，仍保留 `PendingConfirm` 归属身份并以 1 秒退避重试清理，同时提示风险，避免直接丢弃清理责任。
+
+### 设置归口与安全边界
+
+- 所有 13 项托管偏好文件在 `src/settings.rs` 统一注册于 `SNAPSHOT_FILES`（包含 `shortcut.txt`、`lock-settings.txt`、`lock-on-system-events.txt`、`stay-unlocked.txt`、`session-fill.txt`、`launch-settings.txt`、`theme.txt`、`theme-palette.txt`、`appearance.txt`、`screen-protection.txt`、`auto-update.txt`、`backup-directory.txt`、`wallpaper.bin`），与 `RESET_EXTRA_FILES`（如 `session-token.bin`、`window.txt`）一并由设置回滚和一键还原共用，消除文件清单漂移。
+- 安全边界说明：TOTP 密钥与账号密码共用同一 SQLCipher 密码库（库若泄露两者同时暴露）；删除或替换 TOTP 不会回溯清除旧加密备份中的历史密钥；准确生成 TOTP 依赖本机系统时间；`TotpSecretField` 与剪贴板所有权防护不能防御已被完全入侵的操作系统，外部程序长期锁住剪贴板亦可能延迟自动清理。
