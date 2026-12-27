@@ -71,7 +71,7 @@ Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+A
 
 - **Live Windows Acrylic** layers the frameless interface over the desktop on compatible DX12 systems. Keyisle falls back to software rendering when a compatible GPU is unavailable.
 - **Keyboard search** supports Chinese text, full pinyin, initials, and typo-tolerant matching. With an empty query, pinned accounts come first, followed by window-title matches and recent fills.
-- **Offline QR import** reads a clipboard image, a local PNG/JPEG/BMP or a temporary in-memory screen capture. Choose one TOTP from a standard or Google Authenticator export QR. Quick Fill shows seconds and a thin progress bar for the selected account without revealing a code.
+- **Offline QR import** reads a clipboard image, a local PNG/JPEG/BMP or a temporary in-memory screen capture. Choose one TOTP from a standard or Google Authenticator export QR and check the masked account hint before saving. Quick Fill shows seconds and a thin progress bar for the selected account without revealing a code. The timer is also visible in masked account details.
 - **Distribution** includes a [WinGet and Scoop manifest generator](docs/release.md). Store listings are pending. See [security reporting](SECURITY.md).
 - **Built-in offline 2FA (TOTP)** supports RFC 4226/6238 (`SHA1`/`SHA256`/`SHA512`, 6/8 digits, 15–120s period) inside the same encrypted vault. Accounts with 2FA display a `2FA` badge, edit losslessly without reloading old secrets, and stay masked in Details until revealed.
 - **Clipboard-free fill & Smart Enter** type credentials directly without touching the clipboard, and never auto-submit forms. `Enter` automatically switches to the 2FA code for pure-2FA accounts, follow-up 2FA steps (within 120s in the same app), or 2FA-titled windows, and waits across a `<= 1s` rollover boundary so expiring codes are not typed right before turnover.
@@ -106,7 +106,7 @@ Keyisle (密屿) keeps your passwords in an encrypted local vault. Press `Ctrl+A
 | **Smart Fill (Password or 2FA)** | `Enter` | Fills password by default; auto-switches to 2FA for pure-2FA accounts, within 120s after filling the same account in the same app, or on 2FA-titled windows (shown in the footer & `2FA · 回车` badge; never auto-submits) |
 | **Fill Username Only** | `Ctrl+Enter` | Handy for two-step login pages |
 | **Fill Username → Tab → Password** | `Shift+Enter` | Trigger from the username field |
-| **Fill 2FA Code / View Details** | `Alt+Enter` | In Quick Fill, fills the 2FA code (or reverses to password when Smart Enter defaults to 2FA; also clickable in the footer); in Main Window, opens read-only Details with masked password & 2FA code |
+| **Fill 2FA Code / View Details** | `Alt+Enter` | In Quick Fill, fills the 2FA code (or reverses to password when Smart Enter defaults to 2FA; the footer button appears for accounts with both a password and 2FA); in Main Window, opens read-only Details with masked password & 2FA code |
 | **Open Main Window** | `Ctrl+Shift+M` | Switch directly from Quick Fill |
 | **Dismiss Popup** | `Esc` | Works even while another ordinary app has focus |
 | **Edit Account** | Double-click / `F2` | Sensitive entries require verification first |
@@ -141,7 +141,7 @@ Program files default to `%LOCALAPPDATA%\Programs\Keyisle` and vaults/preference
 Prerequisites: Rust (1.92+), LLVM including `llvm-rc`, `cargo-xwin`, and Python 3 (plus NSIS for building the installer). Build caches default to `E:\CodexBuild\windows-password-manager` and can be overridden with `PASSWORD_MANAGER_BUILD_ROOT`.
 
 ```bash
-# Run all 75 core Rust unit tests
+# Run all 76 core Rust unit tests
 bash scripts/test-core.sh
 
 # Cross-compile the Windows x64 Release binary

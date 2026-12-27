@@ -490,4 +490,14 @@ powershell.exe -NoProfile -STA -File .\scripts\verify-v18.ps1 -ExePath (Resolve-
 powershell.exe -NoProfile -STA -File .\scripts\capture-readme-screenshots.ps1 -ExePath (Resolve-Path .\dist\windows-password-manager.exe)
 ```
 
-每次运行在 `E:\CodexBuild\windows-password-manager\diagnostics\v1.8-e2e` 下创建随机子目录。截图脚本复用完整回归，将四张图片写入同级 `v1.8-screenshots`，不自动替换仓库文件。
+每次运行在 `E:\CodexBuild\windows-password-manager\diagnostics\v1.8-e2e` 下创建随机子目录。截图脚本复用完整回归，将七张图片写入同级 `v1.8-ui-screenshots`，不自动替换仓库文件。
+
+## 2026-12-27 v1.8 界面精修复验
+
+- `bash scripts/test-core.sh` 通过 76 项。新增来源脱敏测试，覆盖邮箱、长账号、短账号和密钥伪装成标签。仅提供 ID、位数和周期的临时视图同时验证列表与详情的 2FA 查询。
+- `python3 -m unittest scripts/test_package_release.py scripts/test_package_manifests.py` 通过 7 项。使用 `bash scripts/build-windows.sh` 构建 Windows x64 Release，0 警告。EXE SHA-256 为 `5c5fe89cd004f88bab6c1869efef99105c1da71ee2743c89a7bb3f00337ba3d7`。
+- Windows 11 隔离实机通过上述截图脚本调用的完整 `verify-v18.ps1`。使用 150% 缩放、独立测试实例和虚构账号。演示备份目录为 `E:\Keyisle Demo Backups`，若目录已存在脚本会停止。测试后仅移除本次创建的空目录。
+- 三种识码来源均通过。640 × 600 逻辑像素下对 10 条长标签测试取消、重新导入、Tab 滚到第 10 条、选择、邮箱掩码和手改清除。保存提示自动消失，首行位置不变。快填核对唯一默认动作、三种凭据组合下的 Alt+Enter 按钮、余秒更新与 Esc 收起。遮罩详情的余秒持续更新，UIA 未读到测试密钥或验证码。
+- 验证页显示双行目标且隐藏用户名，三种模式的主按钮边界一致。设置页逐一切换八套色块，窄窗改用下拉框，恢复宽窗核对结果。账号批量选择、恢复确认中的类型与日期、批量隐藏恢复入口、备份复选框 UIA 切换与 Tab、空格、已选数居中均通过。
+- 逐张目检并原样同步主列表、快填、编辑、详情、设置、验证和备份管理七张极光浅色截图。勾号使用 SVG，避免字体缺字。编辑预览码来自公开夹具，快填与遮罩详情只显示时间。演示快捷键为隔离用的 Ctrl+Alt+Shift+F19。
+- 25 份 PowerShell 脚本通过语法解析。本轮复核了历史脚本受影响的断言，未逐套运行旧脚本，未提交真实 Windows 密码或调用 Hello 认证。
