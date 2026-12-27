@@ -24,6 +24,17 @@ use super::state::{
 };
 use super::{AppWindow, TargetDetail};
 
+pub(super) fn restore_frame(ui: &AppWindow, hwnd: usize) {
+    ui.invoke_update_frame();
+    if ui.get_live_backdrop() {
+        ui.set_live_backdrop(platform::apply_live_backdrop(
+            hwnd,
+            ui.get_effective_dark(),
+            ui.get_compact(),
+        ));
+    }
+}
+
 pub(super) fn show_panel(
     ui: &AppWindow,
     state: &RefCell<State>,
@@ -104,14 +115,7 @@ pub(super) fn show_panel(
     if let Ok(hwnd) = window_id(ui) {
         platform::set_screen_protection(hwnd, screen_protection);
         if was_hidden {
-            ui.invoke_update_frame();
-            if ui.get_live_backdrop() {
-                ui.set_live_backdrop(platform::apply_live_backdrop(
-                    hwnd,
-                    ui.get_effective_dark(),
-                    ui.get_compact(),
-                ));
-            }
+            restore_frame(ui, hwnd);
         }
     }
     if !ui.get_compact() {

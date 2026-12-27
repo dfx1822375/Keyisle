@@ -84,6 +84,7 @@ pub(super) fn bind(ui: &AppWindow, current: &Rc<RefCell<State>>, jobs: &JobDispa
                 };
                 if ui.window().is_visible() {
                     qr_capture::hide_for_capture(owner, false);
+                    super::window::restore_frame(&ui, owner);
                     ui.set_repaint_frame(!ui.get_repaint_frame());
                     ui.window().request_redraw();
                 }
