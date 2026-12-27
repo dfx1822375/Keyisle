@@ -6,7 +6,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use zeroize::Zeroizing;
 
@@ -43,6 +43,7 @@ impl VaultCache {
 pub struct Session {
     pub vault: Option<Vault>,
     pub vault_busy: bool,
+    pub last_password_fill: Option<(i64, String, Instant)>,
     pub cache: Option<VaultCache>,
     pub master_key: Option<Zeroizing<String>>,
     pub path: PathBuf,
@@ -83,6 +84,7 @@ impl Session {
         Ok(Self {
             vault: None,
             vault_busy: false,
+            last_password_fill: None,
             cache: None,
             master_key: None,
             path,
@@ -108,8 +110,37 @@ impl Session {
             .map_err(|_| "无法保存密码库路径设置，文件仍保留在显示的路径。")?;
         self.cache = None;
         self.data_revision = self.data_revision.wrapping_add(1);
+        self.last_password_fill = None;
         self.vault = Some(vault);
         Ok(())
+    }
+
+    pub fn record_fill_outcome(
+        &mut self,
+        record_id: i64,
+        mode: crate::FillMode,
+        app_key: &str,
+        now: Instant,
+    ) {
+        use crate::FillMode;
+        match mode {
+            FillMode::Password | FillMode::Both => {
+                self.last_password_fill = Some((record_id, app_key.to_owned(), now))
+            }
+            FillMode::Totp => self.last_password_fill = None,
+            FillMode::Username => {}
+        }
+    }
+
+    pub fn has_recent_password_fill(&self, record_id: i64, app_key: &str, now: Instant) -> bool {
+        self.last_password_fill
+            .as_ref()
+            .is_some_and(|(id, app, at)| {
+                *id == record_id
+                    && app == app_key
+                    && now.saturating_duration_since(*at)
+                        <= crate::totp::RECENT_PASSWORD_FILL_WINDOW
+            })
     }
 
     pub fn invalidate_cache(&mut self) {
@@ -132,6 +163,7 @@ impl Session {
     }
 
     pub fn lock(&mut self) {
+        self.last_password_fill = None;
         self.generation = self.generation.wrapping_add(1);
         self.data_revision = self.data_revision.wrapping_add(1);
         self.vault = None;
@@ -232,7 +264,40 @@ pub(crate) fn copy_backup(root: &Path, source: &Path) -> Result<PathBuf, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FillMode;
     use crate::vault::Credential;
+    use std::time::Duration;
+
+    #[test]
+    fn password_follow_up_matches_record_application_and_inclusive_window() {
+        let root = std::env::temp_dir().join(unique_name("follow-up"));
+        let mut session = Session::new(root.clone()).unwrap();
+        let now = Instant::now();
+        let end = now + Duration::from_secs(120);
+        assert!(!session.has_recent_password_fill(1, "app", now));
+        session.record_fill_outcome(1, FillMode::Password, "app", now);
+        session.invalidate_cache();
+        session.record_fill_outcome(2, FillMode::Username, "other", end);
+        assert!(session.has_recent_password_fill(1, "app", end));
+        assert!(!session.has_recent_password_fill(1, "app", end + Duration::from_nanos(1)));
+        assert!(!session.has_recent_password_fill(2, "app", now));
+        assert!(!session.has_recent_password_fill(1, "other", now));
+        session.record_fill_outcome(2, FillMode::Both, "other", end);
+        assert!(session.has_recent_password_fill(2, "other", now));
+        assert!(!session.has_recent_password_fill(1, "app", end));
+        session.record_fill_outcome(2, FillMode::Totp, "other", end);
+        assert!(session.last_password_fill.is_none());
+        session.record_fill_outcome(1, FillMode::Password, "app", now);
+        session
+            .accept(Vault::create(&session.path, "Follow-Up-Test!2026").unwrap())
+            .unwrap();
+        assert!(session.last_password_fill.is_none());
+        session.record_fill_outcome(1, FillMode::Both, "app", now);
+        session.lock();
+        assert!(session.last_password_fill.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn csv_duplicates_are_skipped_and_one_encrypted_backup_precedes_commit() {
         let root = std::env::temp_dir().join(unique_name("csv-import-test"));

@@ -44,6 +44,7 @@ pub struct Summary {
     pub url: String,
     pub last_used: i64,
     pub pinned: bool,
+    pub has_password: bool,
     pub totp_digits: Option<u8>,
 }
 
@@ -585,7 +586,7 @@ impl Vault {
 
     pub fn list(&self) -> Result<Vec<Summary>> {
         let mut statement = db(self.conn.prepare(
-            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0),p.credential_id IS NOT NULL,t.digits FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id LEFT JOIN credential_pins p ON p.credential_id=c.id LEFT JOIN credential_totp t ON t.credential_id=c.id ORDER BY c.title,c.id",
+            "SELECT c.id,c.title,c.username,c.category,c.tags,c.sensitive,c.url,coalesce(u.last_used,0),p.credential_id IS NOT NULL,t.digits,c.password <> '' FROM credentials c LEFT JOIN usage u ON u.credential_id=c.id LEFT JOIN credential_pins p ON p.credential_id=c.id LEFT JOIN credential_totp t ON t.credential_id=c.id ORDER BY c.title,c.id",
         ))?;
         let raw_rows = db(statement.query_map([], |r| {
             Ok((
@@ -599,6 +600,7 @@ impl Vault {
                     url: r.get(6)?,
                     last_used: r.get(7)?,
                     pinned: r.get(8)?,
+                    has_password: r.get(10)?,
                     totp_digits: None,
                 },
                 r.get::<_, Option<i64>>(9)?,
@@ -1124,6 +1126,7 @@ mod tests {
             url: String::new(),
             last_used: 0,
             pinned: false,
+            has_password: true,
             totp_digits: None,
         };
         assert!(row.matches(" ATRUST 客户端 ", "工作", "VPN"));
@@ -1190,6 +1193,33 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_file(&backups[0]).unwrap();
     }
+    #[test]
+    fn list_distinguishes_password_and_totp_only_entries() {
+        let path = std::env::temp_dir().join(format!("totp-summary-{}.db", std::process::id()));
+        let mut vault = super::Vault::create(&path, "Totp-Summary-Test!2026").unwrap();
+        let change =
+            super::TotpChange::Set(crate::totp::TotpConfig::parse("GEZDGNBVGY3TQOJQ").unwrap());
+        for (title, password) in [("Both", "test-password"), ("Totp only", "")] {
+            vault
+                .save_with_totp(
+                    &super::Credential {
+                        title: title.into(),
+                        password: zeroize::Zeroizing::new(password.into()),
+                        ..Default::default()
+                    },
+                    &change,
+                )
+                .unwrap();
+        }
+        let rows = vault.list().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(super::Summary::has_totp));
+        assert!(rows[0].has_password);
+        assert!(!rows[1].has_password);
+        drop(vault);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn totp_three_state_storage_cascade_integrity_and_atomic_rollback() {
         let root = std::env::temp_dir().join(format!("totp-vault-test-{}", std::process::id()));

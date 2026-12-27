@@ -23,7 +23,7 @@ use windows_password_manager::{
     },
     session::{Session, VaultCache},
     settings,
-    totp::{RolloverState, TotpConfig},
+    totp::{self, RolloverState, TotpConfig},
     update::{self, CheckOutcome, PreparedUpdate, UpdateManifest},
     vault::Vault,
 };
@@ -81,6 +81,7 @@ pub(super) struct State {
     pub(super) account_checks: BTreeSet<i64>,
     pub(super) target: Option<Target>,
     pub(super) target_application: String,
+    pub(super) target_is_totp_context: bool,
     pub(super) target_title: WindowTitle,
     pub(super) csv_request: u64,
     pub(super) csv_import: Option<csv_import::Import>,
@@ -434,6 +435,8 @@ pub(super) fn refresh(ui: &AppWindow, state: &mut State) {
                 .or_insert_with(|| Rc::new(highlighter(tokens, &value))),
         )
     };
+    let now = Instant::now();
+    let session = state.session.borrow();
     for ((_, _, title_score), record) in ranked {
         state.matches.push(record.id);
         let username = if record.sensitive {
@@ -448,12 +451,22 @@ pub(super) fn refresh(ui: &AppWindow, state: &mut State) {
             .next()
             .map(|c| c.to_ascii_uppercase().to_string())
             .unwrap_or_default();
+        let has_totp = record.totp_digits.is_some();
+        let default_totp = compact
+            && totp::should_default_enter_to_totp(
+                has_totp,
+                record.has_password,
+                session.has_recent_password_fill(record.id, &state.target_application, now),
+                state.target_is_totp_context,
+            );
         let mut row = EntryRow {
             title: record.title.as_str().into(),
             username: username.as_str().into(),
             sensitive: record.sensitive,
             pinned: record.pinned,
-            has_totp: record.totp_digits.is_some(),
+            has_password: record.has_password,
+            has_totp,
+            default_totp,
             initial: initial.into(),
             title_matched: title_score > 0 && !record.pinned,
             checked: state.account_checks.contains(&record.id),
@@ -528,6 +541,7 @@ pub(super) fn refresh(ui: &AppWindow, state: &mut State) {
         row.title_rich = rich(color.as_str(), &record.title, &title_spans);
         rows.push(row);
     }
+    drop(session);
     if !compact {
         if let Some(model) = changed_options(&ui.get_edit_categories(), "选择已有分类", &categories)
         {
@@ -919,6 +933,7 @@ pub(super) fn cancel(ui: &AppWindow, state: &mut State, timer: &Timer, popup_wat
     state.backup_sources.clear();
     state.target = None;
     state.target_application.clear();
+    state.target_is_totp_context = false;
     state.target_title = WindowTitle::new("");
     state.details_id = None;
     clear_totp_runtime(ui, state);

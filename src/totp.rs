@@ -22,6 +22,70 @@ pub const MAX_PERIOD_SECS: u32 = 120;
 pub const DEFAULT_DIGITS: u8 = 6;
 pub const DEFAULT_PERIOD_SECS: u32 = 30;
 
+pub const RECENT_PASSWORD_FILL_WINDOW: Duration = Duration::from_secs(120);
+
+pub fn is_totp_context_hint(window_title: &str) -> bool {
+    const CHINESE: &[&str] = &[
+        "两步验证",
+        "二步验证",
+        "二次验证",
+        "双重验证",
+        "双因素",
+        "动态口令",
+        "动态密码",
+        "动态码",
+        "动态验证码",
+        "身份验证器",
+        "谷歌验证",
+        "验证器",
+        "一次性密码",
+        "安全码",
+        "验证码",
+    ];
+    const ENGLISH: &[&str] = &[
+        "2fa",
+        "totp",
+        "otp",
+        "mfa",
+        "authenticator",
+        "passcode",
+        "two-factor",
+        "two factor",
+        "two-step",
+        "two step",
+        "one-time",
+        "verification code",
+        "security code",
+        "auth code",
+        "authentication code",
+        "6-digit code",
+        "6 digit code",
+    ];
+
+    if CHINESE.iter().any(|cue| window_title.contains(cue)) {
+        return true;
+    }
+    let title = window_title.to_ascii_lowercase();
+    let bytes = title.as_bytes();
+    ENGLISH.iter().any(|cue| {
+        title.match_indices(cue).any(|(start, _)| {
+            (start == 0 || !bytes[start - 1].is_ascii_alphanumeric())
+                && !bytes
+                    .get(start + cue.len())
+                    .is_some_and(u8::is_ascii_alphanumeric)
+        })
+    })
+}
+
+pub fn should_default_enter_to_totp(
+    has_totp: bool,
+    has_password: bool,
+    recent_password_fill_matches: bool,
+    target_is_totp_context: bool,
+) -> bool {
+    has_totp && (!has_password || recent_password_fill_matches || target_is_totp_context)
+}
+
 const MAX_NORMALIZED_BASE32_LEN: usize = 103; // ceil(64 * 8 / 5)
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -609,6 +673,87 @@ fn decode_base32_bytes(unpadded_upper: &str) -> Result<Zeroizing<Vec<u8>>, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_hints_respect_ascii_word_boundaries() {
+        for title in [
+            "登录两步验证页",
+            "二步验证",
+            "二次验证",
+            "双重验证",
+            "双因素认证",
+            "动态口令",
+            "动态密码",
+            "动态码",
+            "动态验证码",
+            "身份验证器",
+            "谷歌验证",
+            "验证器",
+            "一次性密码",
+            "安全码",
+            "验证码",
+            "2FA",
+            "[Totp]",
+            "请输入OTP码",
+            "_MFA_",
+            "Authenticator",
+            "Passcode",
+            "Two-Factor",
+            "two factor",
+            "Two-Step",
+            "two step",
+            "One-Time",
+            "Verification Code",
+            "Security Code",
+            "Auth Code",
+            "Authentication Code",
+            "6-digit code",
+            "6 digit code",
+            "hotspot / OTP",
+        ] {
+            assert!(is_totp_context_hint(title), "{title}");
+        }
+        for title in [
+            "",
+            "Sign in to GitHub",
+            "登录",
+            "Password",
+            "Wi-Fi Hotspot",
+            "Photo Viewer",
+            "Footprint",
+            "Prototype",
+            "xotp",
+            "otp2",
+            "12fa",
+            "MFAx",
+            "mytwo-step",
+            "one-timer",
+            "verification codes",
+            "16 digit code",
+            "security code9",
+        ] {
+            assert!(!is_totp_context_hint(title), "{title}");
+        }
+    }
+
+    #[test]
+    fn enter_requires_totp_and_only_needs_context_with_a_password() {
+        for (recent, hint, mixed_default) in [
+            (false, false, false),
+            (false, true, true),
+            (true, false, true),
+            (true, true, true),
+        ] {
+            for password in [false, true] {
+                assert!(!should_default_enter_to_totp(false, password, recent, hint));
+            }
+            assert!(should_default_enter_to_totp(true, false, recent, hint));
+            assert_eq!(
+                should_default_enter_to_totp(true, true, recent, hint),
+                mixed_default
+            );
+        }
+    }
 
     #[test]
     fn rfc4226_appendix_d_hotp_vectors() {

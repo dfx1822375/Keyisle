@@ -64,6 +64,7 @@ pub(super) fn show_panel(
     ui.set_busy(false);
     ui.set_can_fill(target.is_some() && state.session.borrow().vault.is_some());
     let title = target.map(|t| t.window_title()).unwrap_or_default();
+    state.target_is_totp_context = windows_password_manager::totp::is_totp_context_hint(&title);
     state.target_title = WindowTitle::new(&title);
     ui.set_target_label(
         target

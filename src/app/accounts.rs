@@ -1013,6 +1013,13 @@ pub(super) fn bind_entries(
                     .as_mut()
                     .ok_or("密码库已锁定。".to_string())?
                     .delete_many(&state.deleting_ids)?;
+                if session
+                    .last_password_fill
+                    .as_ref()
+                    .is_some_and(|(id, _, _)| state.deleting_ids.contains(id))
+                {
+                    session.last_password_fill = None;
+                }
                 session.invalidate_cache();
                 Ok::<_, String>(())
             })();

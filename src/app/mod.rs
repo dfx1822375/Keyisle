@@ -71,6 +71,7 @@ fn bind(
         editor_verified: None,
         target: None,
         target_application: String::new(),
+        target_is_totp_context: false,
         target_title: WindowTitle::new(""),
         csv_request: 0,
         csv_import: None,
@@ -755,6 +756,7 @@ pub fn run() -> Result<(), String> {
                         clear_details(&ui);
                         state.details_id = None;
                         state.target_application.clear();
+                        state.target_is_totp_context = false;
                         state.target_title = WindowTitle::new("");
                         refresh(&ui, &mut state);
                     }

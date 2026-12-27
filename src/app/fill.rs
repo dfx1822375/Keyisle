@@ -453,11 +453,14 @@ pub(super) fn bind_fill(
                         timer.stop();
                     }
                     if result.is_ok() {
-                        let record = state.pending.as_ref().unwrap().record;
-                        let app_key = state.pending.as_ref().unwrap().application.clone();
+                        let pending = state.pending.as_ref().unwrap();
+                        let record = pending.record;
+                        let mode = pending.mode;
+                        let app_key = &pending.application;
                         let mut session = session.borrow_mut();
+                        session.record_fill_outcome(record, mode, app_key, Instant::now());
                         if session.vault.as_mut().is_some_and(|vault| {
-                            vault.record_used_in_application(record, &app_key).is_err()
+                            vault.record_used_in_application(record, app_key).is_err()
                         }) {
                             session.notice = Some(
                                 "上次填充已完成，但最近使用记录未保存，请检查磁盘空间或权限。"

@@ -400,17 +400,18 @@ export component MatchBadge inherits Rectangle {
 }
 
 export component TotpBadge inherits Rectangle {
-    width: 34px;
+    in property <bool> active;
+    width: root.active ? 64px : 34px;
     height: 20px;
     horizontal-stretch: 0;
     border-radius: 10px;
-    background: Theme.brand.with-alpha(Theme.dark ? 0.22 : 0.14);
+    background: root.active ? Theme.brand : Theme.brand.with-alpha(Theme.dark ? 0.22 : 0.14);
     accessible-role: none;
     Text {
-        text: "2FA";
+        text: root.active ? "2FA · 回车" : "2FA";
         font-size: 10.5px;
         font-weight: 700;
-        color: Theme.icon-brand;
+        color: root.active ? white : Theme.icon-brand;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;
