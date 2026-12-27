@@ -135,14 +135,17 @@ export component AppWindow inherits Window {
     private property <int> quick-totp-period: root.compact && root.panel-visible && root.accounts-visible
         && root.selected >= 0 && root.selected < root.entries.length && root.entries[root.selected].has-totp
         ? root.entries[root.selected].totp-period : 0;
-    private property <int> quick-totp-remaining;
+    private property <bool> details-visible: root.details-open && root.unlocked && !root.verification-active && !root.reset-open;
+    private property <int> countdown-period: root.panel-visible && root.details-visible && !root.details-totp-revealed && root.details-totp-digits > 0
+        ? root.details-totp-period : root.quick-totp-period;
+    private property <int> countdown-remaining;
     function refresh-countdown() {
-        let remaining = root.quick-totp-period > 0 ? root.seconds-left(root.quick-totp-period) : 0;
-        if (remaining != root.quick-totp-remaining) { root.quick-totp-remaining = remaining; }
+        let remaining = root.countdown-period > 0 ? root.seconds-left(root.countdown-period) : 0;
+        if (remaining != root.countdown-remaining) { root.countdown-remaining = remaining; }
     }
-    changed quick-totp-period => { root.refresh-countdown(); }
+    changed countdown-period => { root.refresh-countdown(); }
     Timer {
-        running: root.quick-totp-period > 0;
+        running: root.countdown-period > 0;
         interval: 500ms;
         triggered => { root.refresh-countdown(); }
     }
@@ -416,7 +419,7 @@ export component AppWindow inherits Window {
     callback copy-details-totp();
     pure callback master-strength-hint(string) -> StrengthHint;
     in-out property <string> details-category;
-    in-out property <string> details-tags;
+    in property <[string]> details-tags;
     in-out property <string> details-url;
     in-out property <string> details-notes;
     callback view-entry();
@@ -540,7 +543,7 @@ export component AppWindow inherits Window {
             no-icon: root.no-icon;
             entries: root.entries;
             quick-totp-period: root.quick-totp-period;
-            quick-totp-remaining: root.quick-totp-remaining;
+            quick-totp-remaining: root.countdown-remaining;
             categories: root.categories;
             tags: root.tags;
             wide-list: root.wide-list;
@@ -906,7 +909,7 @@ export component AppWindow inherits Window {
     // ==================== 11. READ-ONLY ACCOUNT DETAILS ====================
     if !root.compact: DetailsPage {
         focus-request: root.main-focus-serial;
-        visible: root.details-open && root.unlocked && !root.verification-active && !root.reset-open;
+        visible: root.details-visible;
         width: parent.width; height: parent.height;
         details-title: root.details-title;
         details-sensitive: root.details-sensitive;
@@ -916,7 +919,7 @@ export component AppWindow inherits Window {
         details-totp-digits: root.details-totp-digits;
         details-totp-revealed: root.details-totp-revealed;
         details-totp-code: root.details-totp-code;
-        details-totp-remaining: root.details-totp-remaining;
+        details-totp-remaining: root.details-totp-revealed ? root.details-totp-remaining : root.countdown-remaining;
         details-totp-period: root.details-totp-period;
         details-category: root.details-category;
         details-tags: root.details-tags;

@@ -128,7 +128,6 @@ pub(super) fn clear_totp_runtime(ui: &AppWindow, state: &mut State) {
     ui.set_edit_totp_error("".into());
     ui.set_details_totp_code("".into());
     ui.set_details_totp_remaining(0);
-    ui.set_details_totp_period(30);
     ui.set_details_totp_revealed(false);
 }
 
@@ -166,9 +165,9 @@ pub(super) fn clear_details(ui: &AppWindow) {
     ui.set_details_totp_revealed(false);
     ui.set_details_totp_code("".into());
     ui.set_details_totp_remaining(0);
-    ui.set_details_totp_period(30);
+    ui.set_details_totp_period(0);
     ui.set_details_category("".into());
-    ui.set_details_tags("".into());
+    ui.set_details_tags(Default::default());
     ui.set_details_url("".into());
     ui.set_details_notes("".into());
     reset_secret_masks(ui);
@@ -914,8 +913,8 @@ pub(super) fn hide_window(ui: &AppWindow, popup_watch: Option<&Timer>) -> Result
 
 pub(super) fn show_window(ui: &AppWindow, popup_watch: Option<&Timer>) -> Result<(), String> {
     ui.show().map_err(|error| error.to_string())?;
+    ui.set_panel_visible(true);
     if ui.get_compact() {
-        ui.set_panel_visible(true);
         platform::watch_popup(Some(window_id(ui)?))?;
         if let Some(watch) = popup_watch {
             watch.restart();

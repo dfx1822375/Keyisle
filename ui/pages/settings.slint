@@ -29,6 +29,8 @@ export component SettingsPage inherits GlassBackdrop {
 
     in-out property <int> appearance-choice;
     in-out property <int> theme-choice;
+    private property <bool> wide-palette: root.width >= 720px;
+    private property <[string]> palettes: ["青绿", "经典蓝", "柔和紫", "石墨灰", "极光青紫 · 默认", "暮光绯橙 · 调色", "森屿翠金 · 调色", "流金琥珀 · 调色"];
     in-out property <float> wallpaper-transparency-choice;
     in-out property <string> shortcut-input;
     in-out property <int> timeout-index;
@@ -92,7 +94,7 @@ export component SettingsPage inherits GlassBackdrop {
                 padding: 4px; spacing: 4px;
                 for label[index] in ["外观", "快捷填充", "安全", "备份与维护", "启动与更新"]: SegmentedTab {
                     width: (parent.width - 24px) / 5; height: 34px;
-                    text: label;
+                    text: label; anchor: true;
                     selected: root.active-section == index;
                     clicked => { root.jump-to-setting(index); }
                 }
@@ -119,10 +121,14 @@ export component SettingsPage inherits GlassBackdrop {
                             VerticalLayout {
                                 horizontal-stretch: 1; spacing: 4px;
                                 Text { text: "外观配色"; font-size: 13px; font-weight: 600; color: Theme.ink; }
-                                GlassComboBox { height: Theme.control-height; model: ["青绿", "经典蓝", "柔和紫", "石墨灰", "极光青紫 · 默认", "暮光绯橙 · 调色", "森屿翠金 · 调色", "流金琥珀 · 调色"]; label: "外观配色"; current-index <=> root.theme-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
+                                if root.wide-palette: Text {
+                                    height: Theme.control-height; text: "当前：" + root.palettes[root.theme-choice];
+                                    color: Theme.muted; font-size: 12px; vertical-alignment: center;
+                                }
+                                if !root.wide-palette: GlassComboBox { height: Theme.control-height; model: root.palettes; label: "外观配色"; current-index <=> root.theme-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
                             }
                         }
-                        VerticalLayout {
+                        if root.wide-palette: VerticalLayout {
                             spacing: 6px;
                             HorizontalLayout {
                                 spacing: 6px;

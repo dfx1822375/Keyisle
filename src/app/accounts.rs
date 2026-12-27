@@ -383,7 +383,7 @@ pub(super) fn bind_entries(
                 .ok_or("密码库已锁定。".to_string())
                 .and_then(|v| v.details(id));
             match record {
-                Ok((record, has_password, totp_digits)) => {
+                Ok((record, has_password, totp_digits, period)) => {
                     clear_totp_runtime(&ui, &mut state);
                     clear_details(&ui);
                     state.details_id = Some(id);
@@ -394,7 +394,13 @@ pub(super) fn bind_entries(
                     ui.set_details_has_password(has_password);
                     ui.set_details_totp_digits(totp_digits.map_or(0, i32::from));
                     ui.set_details_category(record.category.into());
-                    ui.set_details_tags(record.tags.into());
+                    ui.set_details_totp_period(period.unwrap_or_default() as i32);
+                    let tags = record.tags.split([',', '，', ';', '；'])
+                        .map(str::trim)
+                        .filter(|tag| !tag.is_empty())
+                        .map(slint::SharedString::from)
+                        .collect::<Vec<_>>();
+                    ui.set_details_tags(Rc::new(slint::VecModel::from(tags)).into());
                     ui.set_details_url(record.url.into());
                     ui.set_details_notes(record.notes.into());
                     reset_secret_masks(&ui);

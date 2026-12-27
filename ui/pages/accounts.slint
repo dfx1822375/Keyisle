@@ -1,5 +1,5 @@
-import { ScrollView, CheckBox } from "std-widgets.slint";
-import { Theme, GlassBackdrop, SectionCard, ListCaption, KeyHint, SensitiveBadge, PinBadge, MatchBadge, TotpBadge, StatusBanner, Button, BrandMark, ListEmpty, SearchField, FilterComboBox } from "../components.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, BatchCheck, GlassBackdrop, SectionCard, ListCaption, KeyHint, SensitiveBadge, PinBadge, MatchBadge, TotpBadge, StatusBanner, Button, BrandMark, ListEmpty, SearchField, FilterComboBox } from "../components.slint";
 import { FillAction, EntryRow, TargetDetail } from "../types.slint";
 
 export component AccountsPage inherits GlassBackdrop {
@@ -475,7 +475,7 @@ export component AccountsPage inherits GlassBackdrop {
                                 moved => { if (!root.compact && self.pressed && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) { root.drag-window(); } }
                                 pointer-event(event) => { if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) { root.request-context((self.absolute-position.x + self.mouse-x) / 1px, (self.absolute-position.y + self.mouse-y) / 1px); } }
                             }
-                            if root.account-batch: CheckBox {
+                            if root.account-batch: BatchCheck {
                                 x: 12px; y: (parent.height - self.height) / 2; width: 24px; height: 24px;
                                 accessible-label: "选择账号 " + accessible-title;
                                 checked <=> entry.checked;
@@ -555,7 +555,7 @@ export component AccountsPage inherits GlassBackdrop {
                 }
             }
         }
-        if root.status != "": StatusBanner { text: root.status; success: root.status-success; compact: root.compact; }
+        if root.status != "" && (root.compact || !root.status-success): StatusBanner { text: root.status; success: root.status-success; compact: root.compact; }
         if root.compact && root.status != "": Rectangle { vertical-stretch: 1; min-height: 0px; }
         if root.delete-confirm || root.account-batch: SectionCard {
             background: root.delete-confirm && !root.has-wallpaper ? Theme.danger-glass : root.glass-dock-fill;
@@ -593,6 +593,7 @@ export component AccountsPage inherits GlassBackdrop {
                 Rectangle { horizontal-stretch: 1; }
                 Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/eye.svg"); selected: root.selected >= 0 && !root.ui-blocked; text: "查看详情"; enabled: root.selected >= 0 && !root.ui-blocked && !root.delete-confirm; clicked => { root.view-entry(); } }
                 Button { fill-alpha: root.wallpaper-control-fill; text: "批量选择"; enabled: root.entries.length > 0 && !root.ui-blocked; clicked => { root.toggle-account-batch(); root.focus-search(); } }
+                Rectangle { width: 1px; height: 18px; y: (parent.height - self.height) / 2; background: Theme.glass-line-subtle; accessible-role: none; }
                 Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/lock.svg"); text: "锁定"; clicked => { root.lock-vault(); } }
                 more-button := Button { fill-alpha: root.wallpaper-control-fill;
                     icon: @image-url("../../assets/icons/more.svg"); subtle: true; text: "更多"; enabled: !root.ui-blocked;
@@ -612,7 +613,8 @@ export component AccountsPage inherits GlassBackdrop {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 12px;
-                Text { text: root.shortcut-label + " 快速填充 · F2 编辑 · Alt+Enter 详情"; color: root.list-label-color; font-size: 12px; font-weight: root.has-wallpaper ? 600 : 400; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                if root.status-success: Rectangle { width: 6px; height: 6px; y: (parent.height - self.height) / 2; border-radius: 3px; background: Theme.success; }
+                Text { text: root.status-success ? root.status : root.shortcut-label + " 快速填充 · F2 编辑 · Alt+Enter 详情"; color: root.status-success ? Theme.success : root.list-label-color; min-width: 0px; font-size: 12px; font-weight: root.has-wallpaper ? 600 : 400; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                 Text { text: root.policy-label; color: root.list-label-color; font-size: 12px; font-weight: root.has-wallpaper ? 600 : 400; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
             }
         }

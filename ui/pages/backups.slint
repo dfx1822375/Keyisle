@@ -1,5 +1,5 @@
-import { ScrollView, CheckBox } from "std-widgets.slint";
-import { Theme, GlassBackdrop, SectionCard, PageHeading, ListCaption, StatusBanner, Button, SecretField, ListEmpty } from "../components.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, BatchCheck, GlassBackdrop, SectionCard, PageHeading, ListCaption, StatusBanner, Button, SecretField, ListEmpty } from "../components.slint";
 import { BackupRow } from "../types.slint";
 
 export component BackupsPage inherits GlassBackdrop {
@@ -69,9 +69,9 @@ export component BackupsPage inherits GlassBackdrop {
                     padding: 5px; padding-left: 6px; padding-right: 6px;
                     spacing: 8px;
                     Button { icon: @image-url("../../assets/icons/archive.svg"); text: "加密备份"; enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; clicked => { root.backup(); } }
-                    Button { text: "恢复备份"; enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; clicked => { root.restore(); } }
+                    if !root.backup-batch: Button { text: "从文件恢复…"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0; clicked => { root.restore(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: root.backup-batch ? "退出批量选择" : "批量选择"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0 && (root.backup-batch || root.backup-rows.length > 0); clicked => { root.toggle-backup-batch(); } }
+                    Button { selected: root.backup-batch; text: root.backup-batch ? "退出批量选择" : "批量选择"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0 && (root.backup-batch || root.backup-rows.length > 0); clicked => { root.toggle-backup-batch(); } }
                     Button { icon: @image-url("../../assets/icons/refresh.svg"); subtle: true; text: "刷新备份列表"; enabled: !root.ui-blocked && root.backup-confirm-mode == 0; clicked => { root.refresh-backups(); } }
                 }
             }
@@ -99,7 +99,7 @@ export component BackupsPage inherits GlassBackdrop {
                                 Text { text: row.detail; color: Theme.muted; font-size: 12px; overflow: elide; }
                             }
                             backup-touch := TouchArea { enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; mouse-cursor: pointer; clicked => { root.selected-backup = index; } }
-                            if root.backup-batch: CheckBox {
+                            if root.backup-batch: BatchCheck {
                                 x: 12px; y: (parent.height - self.height) / 2; width: 24px; height: 24px;
                                 accessible-label: "选择备份 " + row.detail;
                                 checked <=> row.checked;
@@ -120,7 +120,9 @@ export component BackupsPage inherits GlassBackdrop {
             if root.backup-confirm-mode != 0: Text {
                 text: root.backup-confirm-mode == 1
                     ? "确认永久删除选中的 " + root.backup-delete-count + " 份备份？请输入当前密码库的主密码。"
-                    : "输入所选备份的主密码。验证通过后切换到独立副本。";
+                    : "恢复 " + (root.selected-backup >= 0 && root.selected-backup < root.backup-rows.length
+                        ? root.backup-rows[root.selected-backup].title + " · " + root.backup-rows[root.selected-backup].date : "所选备份")
+                        + "，请输入该备份的主密码。验证通过后切换到独立副本。";
                 font-size: 12.5px;
                 wrap: word-wrap;
                 color: root.backup-confirm-mode == 0 ? Theme.muted : Theme.warning;
@@ -147,7 +149,14 @@ export component BackupsPage inherits GlassBackdrop {
                     spacing: 8px;
                     Button { subtle: true; text: root.settings-open ? "返回设置" : "返回账号列表"; enabled: !root.working; clicked => { root.close-backups(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    if root.backup-batch && root.backup-confirm-mode == 0: ListCaption { y: (parent.height - self.height) / 2; text: "已选 " + root.backup-checked + " 份备份"; text-color: Theme.muted; background: Theme.glass-control; border-width: 1px; border-color: Theme.glass-line; }
+                    if root.backup-batch && root.backup-confirm-mode == 0: Rectangle {
+                        width: count-label.min-width; height: Theme.control-height;
+                        count-label := ListCaption {
+                            y: (parent.height - self.height) / 2;
+                            text: "已选 " + root.backup-checked + " 份备份"; text-color: Theme.muted;
+                            background: Theme.glass-control; border-width: 1px; border-color: Theme.glass-line;
+                        }
+                    }
                     if root.backup-confirm-mode != 0: Button { text: "取消备份操作"; enabled: !root.ui-blocked; clicked => { root.cancel-backup-operation(); root.activity(); } }
                     Button {
                         icon: @image-url("../../assets/icons/trash.svg");
@@ -159,7 +168,7 @@ export component BackupsPage inherits GlassBackdrop {
                             && (root.backup-batch ? root.backup-checked > 0 : root.selected-backup >= 0);
                         clicked => { root.delete-backup(); }
                     }
-                    if !root.backup-batch: Button { primary: root.backup-confirm-mode == 2; text: root.backup-confirm-mode == 2 ? "确认恢复此备份" : "恢复选中备份"; enabled: !root.ui-blocked && root.selected-backup >= 0 && root.backup-confirm-mode != 1; clicked => { root.restore-backup(); } }
+                    if !root.backup-batch: Button { primary: root.backup-confirm-mode == 2; text: root.backup-confirm-mode == 2 ? "确认恢复此备份" : "恢复所选副本"; enabled: !root.ui-blocked && root.selected-backup >= 0 && root.backup-confirm-mode != 1; clicked => { root.restore-backup(); } }
                 }
             }
         }

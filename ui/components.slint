@@ -35,9 +35,9 @@ export global Theme {
     out property <color> glass-track: dark ? #08101a5c : #d6e5f264;
     out property <color> glass-control: dark ? #ffffff18 : #ffffff8c;
     out property <color> glass-control-hover: dark ? #ffffff2a : #ffffffcc;
-    out property <color> glass-control-line: dark ? #ffffff28 : #0f29381f;
+    out property <color> glass-control-line: dark ? #ffffff28 : #0f172a24;
     out property <color> glass-input: dark ? #0e182666 : #ffffff82;
-    out property <color> glass-line: dark ? #ffffff26 : #ffffffc4;
+    out property <color> glass-line: dark ? #ffffff26 : #0f172a1a;
     out property <color> glass-line-subtle: dark ? #ffffff16 : #0f293814;
     out property <color> glass-specular: dark ? #ffffff22 : #ffffffc8;
     out property <color> glass-specular-strong: dark ? #ffffff32 : #ffffffe6;
@@ -449,7 +449,53 @@ export component StatusBanner inherits Rectangle {
     }
 }
 
+export component BatchCheck inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: focus.has-focus;
+    callback toggled();
+    function toggle() {
+        if (root.enabled) { root.checked = !root.checked; root.toggled(); }
+    }
+    forward-focus: focus;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked <=> root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.toggle(); }
+    border-radius: 7px;
+    border-color: Theme.brand.with-alpha(0.65);
+    border-width: root.has-focus && root.enabled ? 1.5px : 0px;
+    opacity: root.enabled ? 1 : 0.48;
+    Rectangle {
+        x: 3px; y: 3px; width: 18px; height: 18px; border-radius: 5px;
+        background: root.checked ? Theme.brand : Theme.glass-input;
+        border-width: 1px;
+        border-color: root.checked || pointer.has-hover ? Theme.brand : Theme.muted;
+        if root.checked: Image {
+            x: 2px; y: 2px; width: 14px; height: 14px;
+            source: @image-url("../assets/icons/check.svg"); colorize: Theme.on-brand;
+            accessible-role: none;
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                if (!event.repeat) { root.toggle(); }
+                return accept;
+            }
+            return reject;
+        }
+        pointer := TouchArea {
+            enabled: root.enabled; mouse-cursor: MouseCursor.pointer;
+            clicked => { focus.focus(); root.toggle(); }
+        }
+    }
+}
+
 export component SegmentedTab inherits Rectangle {
+    in property <bool> anchor;
     in property <string> text;
     in property <bool> selected;
     in property <bool> enabled: true;
@@ -478,7 +524,7 @@ export component SegmentedTab inherits Rectangle {
         overflow: elide;
         accessible-role: none;
     }
-    if root.selected: Rectangle {
+    if root.selected && !root.anchor: Rectangle {
         x: (parent.width - self.width) / 2;
         y: parent.height - 3px;
         width: min(24px, parent.width - 20px);
@@ -1209,8 +1255,9 @@ export component ThemeSwatch inherits Rectangle {
     callback clicked();
     height: 30px;
     border-radius: 15px;
-    border-width: root.selected ? 1.5px : 1px;
-    border-color: root.selected ? Theme.brand : pointer.has-hover ? Theme.selection-line : Theme.glass-control-line;
+    forward-focus: swatch-focus;
+    border-width: root.selected || swatch-focus.has-focus ? 1.5px : 1px;
+    border-color: swatch-focus.has-focus ? Theme.ink : root.selected ? Theme.brand : pointer.has-hover ? Theme.selection-line : Theme.glass-control-line;
     background: root.selected ? Theme.selection.with-alpha(Theme.dark ? 0.85 : 0.92) : pointer.has-hover ? Theme.glass-control-hover : Theme.glass-control;
     accessible-role: button;
     accessible-label: root.label;
@@ -1236,6 +1283,21 @@ export component ThemeSwatch inherits Rectangle {
             text: root.label; font-size: 11.5px; font-weight: root.selected ? 600 : 500;
             color: root.selected ? Theme.ink : Theme.text; vertical-alignment: center;
             accessible-role: none;
+        }
+    }
+    if root.selected: Image {
+        x: parent.width - 21px; y: (parent.height - self.height) / 2; width: 14px; height: 14px;
+        source: @image-url("../assets/icons/check.svg"); colorize: Theme.brand;
+        accessible-role: none;
+    }
+    swatch-focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                if (!event.repeat) { root.clicked(); }
+                return accept;
+            }
+            return reject;
         }
     }
     pointer := TouchArea {

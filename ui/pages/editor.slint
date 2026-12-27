@@ -210,6 +210,11 @@ export component EditorPage inherits GlassBackdrop {
                                             min-width: 0px; menu: true; text: item.label; shortcut: item.meta;
                                             accessible-label: item.label + "，" + item.meta;
                                             enabled: !root.ui-blocked;
+                                            changed focused => {
+                                                if (self.focused) {
+                                                    candidates.content-y = clamp(candidates.content-y, -self.y, min(0px, candidates.visible-height - self.y - self.height));
+                                                }
+                                            }
                                             clicked => { root.choose-qr(i); }
                                         }
                                     }
@@ -335,9 +340,9 @@ export component EditorPage inherits GlassBackdrop {
             HorizontalLayout {
                 padding: 5px; padding-left: 6px; padding-right: 6px;
                 spacing: 8px;
-                alignment: start;
-                Button { text: "保存账号"; label-padding: 18px; enabled: !root.ui-blocked; primary: true; clicked => { root.save-entry(); } }
+                Rectangle { horizontal-stretch: 1; }
                 Button { subtle: true; text: "取消编辑"; clicked => { root.cancel-edit(); } }
+                Button { text: "保存账号"; label-padding: 18px; enabled: !root.ui-blocked; primary: true; clicked => { root.save-entry(); } }
             }
         }
     }

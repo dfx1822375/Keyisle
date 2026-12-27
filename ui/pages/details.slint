@@ -1,9 +1,36 @@
-import { LineEdit, TextEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme, GlassBackdrop, SectionCard, SensitiveBadge, StatusBanner, Button, SecretField, BrandMark, FormScrollView } from "../components.slint";
+
+component ReadValue inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    in property <bool> multiline;
+    in property <bool> chip;
+    height: root.chip ? 26px : root.multiline ? max(36px, measure.preferred-height + 14px) : 36px;
+    min-width: 0px;
+    border-radius: root.chip ? 13px : 7px;
+    border-width: 1px;
+    border-color: field.has-focus ? Theme.brand : Theme.glass-line-subtle;
+    background: root.chip ? Theme.selection : Theme.glass-card-muted;
+    measure := Text {
+        visible: false; accessible-role: none;
+        width: parent.width - 18px; text: root.value; font-size: 13px; wrap: char-wrap;
+    }
+    if root.value == "": Text {
+        x: 9px; text: "未填写"; color: Theme.muted; font-size: 13px; vertical-alignment: center;
+    }
+    field := TextInput {
+        x: 9px; width: parent.width - 18px; height: parent.height;
+        read-only: true; text: root.value; color: Theme.ink; font-size: 13px;
+        single-line: !root.multiline; wrap: root.multiline ? char-wrap : no-wrap;
+        vertical-alignment: center;
+        accessible-role: text-input; accessible-label: root.label; accessible-read-only: true;
+    }
+}
 
 export component DetailsPage inherits GlassBackdrop {
     in property <int> focus-request;
-    changed focus-request => { if (self.visible) { details-back.focus(); } }
+    changed focus-request => { if (self.visible) { navigation.focus(); } }
     in property <string> details-title;
     in property <bool> details-sensitive;
     in property <string> details-user;
@@ -14,7 +41,7 @@ export component DetailsPage inherits GlassBackdrop {
     in property <int> details-totp-remaining;
     in property <int> details-totp-period;
     in property <string> details-category;
-    in property <string> details-tags;
+    in property <[string]> details-tags;
     in property <string> details-url;
     in property <string> details-notes;
     in property <bool> ui-blocked;
@@ -31,7 +58,7 @@ export component DetailsPage inherits GlassBackdrop {
     callback close-details();
 
     accessible-role: groupbox; accessible-label: "账号详情";
-    FocusScope {
+    navigation := FocusScope {
         focus-on-click: false;
         enabled: parent.visible;
         width: parent.width; height: parent.height;
@@ -58,7 +85,7 @@ export component DetailsPage inherits GlassBackdrop {
                         }
                         if root.details-sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
                     }
-                    Text { text: "只读查看 · 临时复制 15 秒后自动清除"; color: Theme.muted; font-size: 12px; }
+                    Text { text: "只读查看 · 临时复制最长保留 15 秒，验证码过期时提前清除"; color: Theme.muted; font-size: 12px; }
                 }
             }
             details-view := FormScrollView {
@@ -73,7 +100,7 @@ export component DetailsPage inherits GlassBackdrop {
                             HorizontalLayout {
                                 spacing: 6px;
                                 details-user-input := LineEdit { horizontal-stretch: 1; height: Theme.control-height; text: root.details-user; read-only: true; placeholder-text: "未填写"; accessible-label: "详情用户名"; }
-                                Button { icon: @image-url("../../assets/icons/copy.svg"); text: "复制用户名"; label-padding: 10px; enabled: root.details-user != "" && !root.ui-blocked; clicked => { root.copy-details-user(); } }
+                                Button { icon: @image-url("../../assets/icons/copy.svg"); width: 120px; text: "复制用户名"; label-padding: 10px; enabled: root.details-user != "" && !root.ui-blocked; clicked => { root.copy-details-user(); } }
                             }
                             Text { text: "密码"; color: Theme.text; font-weight: 600; font-size: 12px; }
                             HorizontalLayout {
@@ -85,7 +112,7 @@ export component DetailsPage inherits GlassBackdrop {
                                     enabled: !root.ui-blocked;
                                     toggle-reveal(reveal) => { root.reveal-details-password(reveal); }
                                 }
-                                Button { icon: @image-url("../../assets/icons/copy.svg"); text: "复制密码"; label-padding: 10px; enabled: root.details-has-password && !root.ui-blocked; clicked => { root.copy-details-password(); } }
+                                Button { icon: @image-url("../../assets/icons/copy.svg"); width: 120px; text: "复制密码"; label-padding: 10px; enabled: root.details-has-password && !root.ui-blocked; clicked => { root.copy-details-password(); } }
                             }
                             if root.details-totp-digits > 0: Text { text: "两步验证码（2FA）"; color: Theme.text; font-weight: 600; font-size: 12px; }
                             if root.details-totp-digits > 0: HorizontalLayout {
@@ -112,16 +139,17 @@ export component DetailsPage inherits GlassBackdrop {
                                             accessible-role: none;
                                         }
                                         Rectangle { horizontal-stretch: 1; accessible-role: none; }
-                                        if root.details-totp-revealed && root.details-totp-code != "": Text {
+                                        if root.details-totp-period > 0: Text {
                                             text: root.details-totp-remaining + "s";
                                             font-size: 12px;
                                             font-weight: 600;
                                             color: root.details-totp-remaining <= 5 ? Theme.warning : Theme.muted;
                                             vertical-alignment: center;
-                                            accessible-role: none;
+                                            accessible-role: text;
+                                            accessible-label: "两步验证码剩余 " + root.details-totp-remaining + " 秒";
                                         }
                                     }
-                                    if root.details-totp-revealed && root.details-totp-code != "": Rectangle {
+                                    if root.details-totp-period > 0: Rectangle {
                                         x: 8px; y: parent.height - 3px;
                                         width: max(0px, parent.width - 16px); height: 2px;
                                         border-radius: 1px;
@@ -145,7 +173,7 @@ export component DetailsPage inherits GlassBackdrop {
                                 }
                                 Button {
                                     icon: @image-url("../../assets/icons/copy.svg");
-                                    text: "复制验证码";
+                                    width: 120px; text: "复制验证码";
                                     label-padding: 10px;
                                     accessible-label: "复制两步验证码";
                                     enabled: !root.ui-blocked;
@@ -160,17 +188,31 @@ export component DetailsPage inherits GlassBackdrop {
                             Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
                             HorizontalLayout {
                                 spacing: 12px;
-                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "分类"; color: Theme.text; font-weight: 600; font-size: 12px; } LineEdit { height: Theme.control-height; text: root.details-category; read-only: true; placeholder-text: "未填写"; accessible-label: "详情分类"; } }
-                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "标签"; color: Theme.text; font-weight: 600; font-size: 12px; } LineEdit { height: Theme.control-height; text: root.details-tags; read-only: true; placeholder-text: "未填写"; accessible-label: "详情标签"; } }
+                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "分类"; color: Theme.text; font-weight: 600; font-size: 12px; } ReadValue { horizontal-stretch: 1; value: root.details-category; label: "详情分类"; } }
+                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "标签"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                                    if root.details-tags.length == 0: ReadValue { label: "详情标签"; }
+                                    if root.details-tags.length > 0: ScrollView {
+                                        height: 36px; min-width: 0px;
+                                        content-height: self.visible-height;
+                                        HorizontalLayout {
+                                            spacing: 5px; alignment: start;
+                                            for tag in root.details-tags: ReadValue {
+                                                chip: true; value: tag; label: "详情标签 " + tag;
+                                                width: size-label.preferred-width + 20px;
+                                                size-label := Text { visible: false; text: tag; font-size: 13px; accessible-role: none; }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Text { text: "网址"; color: Theme.text; font-weight: 600; font-size: 12px; }
                             HorizontalLayout {
                                 spacing: 6px;
-                                LineEdit { horizontal-stretch: 1; height: Theme.control-height; text: root.details-url; read-only: true; placeholder-text: "未填写"; accessible-label: "详情网址"; }
-                                Button { icon: @image-url("../../assets/icons/external.svg"); text: "打开网址"; label-padding: 10px; enabled: root.details-url != "" && !root.ui-blocked; clicked => { root.open-entry-url(); } }
+                                ReadValue { horizontal-stretch: 1; value: root.details-url; label: "详情网址"; }
+                                Button { icon: @image-url("../../assets/icons/external.svg"); width: 120px; text: "打开网址"; label-padding: 10px; enabled: root.details-url != "" && !root.ui-blocked; clicked => { root.open-entry-url(); } }
                             }
                             Text { text: "备注"; color: Theme.text; font-weight: 600; font-size: 12px; }
-                            TextEdit { text: root.details-notes; read-only: true; height: 92px; placeholder-text: "未填写"; accessible-label: "详情备注"; }
+                            ReadValue { value: root.details-notes; multiline: true; label: "详情备注"; }
                         }
                     }
                 }
@@ -180,9 +222,10 @@ export component DetailsPage inherits GlassBackdrop {
                 border-radius: 12px;
                 HorizontalLayout {
                     padding: 5px; padding-left: 6px; padding-right: 6px;
-                    spacing: 8px; alignment: start;
+                    spacing: 8px;
+                    Button { subtle: true; text: "返回账号列表"; enabled: !root.ui-blocked; clicked => { root.close-details(); } }
+                    Rectangle { horizontal-stretch: 1; }
                     Button { icon: @image-url("../../assets/icons/edit.svg"); text: "编辑此账号"; primary: true; enabled: !root.ui-blocked; clicked => { root.edit-entry(); } }
-                    details-back := Button { subtle: true; text: "返回账号列表"; enabled: !root.ui-blocked; clicked => { root.close-details(); } }
                 }
             }
         }

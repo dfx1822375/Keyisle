@@ -624,9 +624,9 @@ impl Vault {
         })))
     }
 
-    pub fn details(&self, id: i64) -> Result<(Credential, bool, Option<u8>)> {
-        let (record, has_password, raw_digits) = db(self.conn.query_row(
-            "SELECT c.id,c.title,c.username,c.category,c.tags,c.url,c.notes,c.sensitive,c.password<>'',t.digits FROM credentials c LEFT JOIN credential_totp t ON t.credential_id=c.id WHERE c.id=?1",
+    pub fn details(&self, id: i64) -> Result<(Credential, bool, Option<u8>, Option<u32>)> {
+        let (record, has_password, raw_digits, period) = db(self.conn.query_row(
+            "SELECT c.id,c.title,c.username,c.category,c.tags,c.url,c.notes,c.sensitive,c.password<>'',t.digits,t.period FROM credentials c LEFT JOIN credential_totp t ON t.credential_id=c.id WHERE c.id=?1",
             [id],
             |r| {
                 Ok((
@@ -643,10 +643,11 @@ impl Vault {
                     },
                     r.get::<_, bool>(8)?,
                     r.get::<_, Option<i64>>(9)?,
+                    r.get::<_, Option<u32>>(10)?,
                 ))
             },
         ))?;
-        Ok((record, has_password, parse_optional_digits(raw_digits)?))
+        Ok((record, has_password, parse_optional_digits(raw_digits)?, period))
     }
 
     pub fn totp_digits(&self, id: i64) -> Result<Option<u8>> {
@@ -993,7 +994,8 @@ mod tests {
                 ..Default::default()
             })
             .unwrap();
-        let (details, has_password, totp_digits) = vault.details(id).unwrap();
+        let (details, has_password, totp_digits, period) = vault.details(id).unwrap();
+        assert_eq!(period, None);
         assert!(has_password && details.password.is_empty() && totp_digits.is_none());
         assert_eq!(vault.password(id).unwrap().as_str(), "Hidden-Only!");
         assert_eq!(
@@ -1222,6 +1224,7 @@ mod tests {
         let rows = vault.list().unwrap();
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|row| row.totp_period == Some(30)));
+        assert_eq!(vault.details(rows[0].id).unwrap().3, Some(30));
         assert!(rows.iter().all(super::Summary::has_totp));
         assert!(rows[0].has_password);
         assert!(!rows[1].has_password);
@@ -1264,7 +1267,8 @@ mod tests {
         assert_eq!(list[0].totp_period, Some(60));
         assert!(list[0].has_totp());
         assert!(!list[0].matches("GEZDGNBV", "", ""));
-        let (details, has_password, totp_digits) = vault.details(id).unwrap();
+        let (details, has_password, totp_digits, period) = vault.details(id).unwrap();
+        assert_eq!(period, Some(60));
         assert!(has_password && details.password.is_empty() && totp_digits == Some(8));
         assert_eq!(vault.totp_digits(id).unwrap(), Some(8));
         let loaded = vault.totp(id).unwrap().unwrap();
@@ -1445,7 +1449,7 @@ mod tests {
         {
             let v = super::Vault::open(&path, master).unwrap();
             v.check().unwrap();
-            let (cred, _, digits) = v.details(id).unwrap();
+            let (cred, _, digits, _) = v.details(id).unwrap();
             assert_eq!(cred.notes, "edited by v1.6.3");
             assert_eq!(digits, Some(8));
             let loaded = v.totp(id).unwrap().unwrap();
