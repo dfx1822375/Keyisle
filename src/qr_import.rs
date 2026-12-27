@@ -164,7 +164,17 @@ impl Scan {
         if uri.len() > MAX_INPUT_BYTES {
             return Err(BAD.into());
         }
-        if let Some(data) = uri.strip_prefix("otpauth-migration://offline?data=") {
+        if let Some((endpoint, query)) = uri.split_once('?')
+            && endpoint.eq_ignore_ascii_case("otpauth-migration://offline")
+        {
+            let mut values = query
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .filter(|(key, _)| key.eq_ignore_ascii_case("data"));
+            let (_, data) = values.next().ok_or(BAD)?;
+            if data.is_empty() || values.next().is_some() || query.contains('#') {
+                return Err(BAD.into());
+            }
             let b64 = percent_decode_once(data)?;
             let encoding = if b64.ends_with('=') {
                 BASE64
@@ -254,7 +264,8 @@ impl Scan {
                 _ => return Err(BAD.into()),
             }
         }
-        if kind != 2 || !(1..=3).contains(&algo) || !matches!(digits, 1 | 2) {
+        // Treat absent and explicit zero enum values alike for migration compatibility.
+        if kind != 2 || algo > 3 || digits > 2 {
             self.skipped += 1;
             return Ok(());
         }
@@ -264,8 +275,8 @@ impl Scan {
         let key = Zeroizing::new(BASE32_NOPAD.encode(secret));
         let config = TotpConfig::from_stored(
             &key,
-            ["SHA1", "SHA256", "SHA512"][algo as usize - 1],
-            if digits == 1 { 6 } else { 8 },
+            ["SHA1", "SHA1", "SHA256", "SHA512"][algo as usize],
+            if digits == 2 { 8 } else { 6 },
             30,
         )?;
         self.add(config, issuer, name);
@@ -369,6 +380,47 @@ mod tests {
         assert_eq!(scan.candidates.len(), 2);
         assert_eq!(scan.candidates[1].meta.digits, 8);
     }
+    #[test]
+    fn migration_proto3_defaults_and_query_parameters() {
+        for fields in [vec![], vec![32, 0], vec![40, 0], vec![32, 0, 40, 0]] {
+            let mut batch = vec![10, 14 + fields.len() as u8, 10, 10];
+            batch.extend([255; 10]);
+            batch.extend(fields);
+            batch.extend([48, 2]);
+            let data = BASE64
+                .encode(&batch)
+                .replace('/', "%2F")
+                .replace('=', "%3D");
+            let mut scan = Scan::default();
+            scan.payload(&format!(
+                "OtpAuth-Migration://OFFLINE?v=1&DaTa={data}&other=x=y"
+            ))
+            .unwrap();
+            assert_eq!(scan.skipped, 0);
+            assert_eq!(scan.candidates.len(), 1);
+            let meta = scan.candidates[0].meta;
+            assert_eq!(
+                (meta.algorithm.as_str(), meta.digits, meta.period),
+                ("SHA1", 6, 30)
+            );
+        }
+    }
+
+    #[test]
+    fn migration_rejects_ambiguous_data_and_unsupported_digits() {
+        for query in ["other=data", "data=", "data=EAE=&DATA=EAE="] {
+            let mut scan = Scan::default();
+            assert!(
+                scan.payload(&format!("otpauth-migration://offline?{query}"))
+                    .is_err()
+            );
+        }
+        let mut scan = Scan::default();
+        scan.entry(&[10, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 40, 3, 48, 2])
+            .unwrap();
+        assert_eq!(scan.finish().err().unwrap(), UNSUPPORTED);
+    }
+
     #[test]
     fn migration_filter_and_dedup() {
         let mut batch = Vec::new();

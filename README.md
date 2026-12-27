@@ -141,7 +141,7 @@ Program files default to `%LOCALAPPDATA%\Programs\Keyisle` and vaults/preference
 Prerequisites: Rust (1.92+), LLVM including `llvm-rc`, `cargo-xwin`, and Python 3 (plus NSIS for building the installer). Build caches default to `E:\CodexBuild\windows-password-manager` and can be overridden with `PASSWORD_MANAGER_BUILD_ROOT`.
 
 ```bash
-# Run all 73 core Rust unit tests
+# Run all 75 core Rust unit tests
 bash scripts/test-core.sh
 
 # Cross-compile the Windows x64 Release binary

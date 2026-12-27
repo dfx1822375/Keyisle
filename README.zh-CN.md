@@ -141,7 +141,7 @@ Keyisle（密屿）将账号保存在本地加密密码库。浏览器或桌面�
 环境要求：Rust（1.92+）、LLVM（含 `llvm-rc`）、`cargo-xwin`、Python 3（打包安装器另需 NSIS）。构建缓存默认位于 `E:\CodexBuild\windows-password-manager`，可通过 `PASSWORD_MANAGER_BUILD_ROOT` 覆盖。
 
 ```bash
-# 运行 73 项核心 Rust 单元测试
+# 运行 75 项核心 Rust 单元测试
 bash scripts/test-core.sh
 
 # 交叉编译 Windows x64 Release 可执行文件
