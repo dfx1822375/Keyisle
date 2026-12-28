@@ -259,7 +259,7 @@ pub(super) fn rich(color: &str, text: &str, spans: &[(&str, bool)]) -> slint::St
         .map(|(part, hit)| {
             let escaped = windows_password_manager::search::highlighted_markdown("", part);
             if *hit {
-                format!("<font color=\"{color}\">**{escaped}**</font>")
+                format!("<font color=\"{color}\">{escaped}</font>")
             } else {
                 escaped
             }

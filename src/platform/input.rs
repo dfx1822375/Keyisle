@@ -126,7 +126,7 @@ impl Target {
         let stripped = windows_password_manager::search::strip_browser_suffix(title);
         let display: String = stripped.chars().take(160).collect();
         if display.is_empty() {
-            format!("填充至 {}", self.app_name())
+            self.app_name()
         } else {
             format!("{} · {}", self.app_name(), display)
         }

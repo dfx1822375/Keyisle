@@ -8,11 +8,8 @@ export component AccountsPage inherits GlassBackdrop {
     in property <float> wallpaper-text-fill;
     in property <float> wallpaper-card-fill;
     in property <float> wallpaper-selected-fill;
-    in property <float> quick-fill-wallpaper-card;
     in property <float> quick-fill-wallpaper-selected;
     in property <float> quick-fill-wallpaper-input;
-    in property <color> quick-fill-card;
-    in property <color> quick-fill-line;
     in property <color> wallpaper-caption-fill;
     in property <color> glass-caption-fill;
     in property <color> glass-dock-fill;
@@ -109,20 +106,17 @@ export component AccountsPage inherits GlassBackdrop {
         if root.compact: HorizontalLayout {
             spacing: 8px;
             padding-right: 36px;
-            BrandMark { width: 26px; height: 26px; y: (parent.height - self.height) / 2; }
+            BrandMark { width: 24px; height: 24px; y: (parent.height - self.height) / 2; }
             Text { text: "快速填充"; font-size: 15px; font-weight: 600; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 0; }
             Rectangle { horizontal-stretch: 1; }
-            ListCaption { y: (parent.height - self.height) / 2; height: 24px; border-radius: 12px; text: root.entries.length + " 个结果"; text-color: root.list-label-color; background: root.quick-fill-card; border-width: 1px; border-color: root.quick-fill-line; }
-            KeyHint { y: (parent.height - self.height) / 2; pill: true; keys: "Esc"; action: "收起"; action-color: root.list-label-color; fill-alpha: root.has-wallpaper ? root.quick-fill-wallpaper-card : 1; }
+            Text { text: root.entries.length + " 个结果"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+            Text { text: "Esc 收起"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
         }
-        if root.compact: target-banner := SectionCard {
-            background: root.quick-fill-card;
-            border-color: root.quick-fill-line;
-            border-radius: 10px;
-            property <color> location-color: root.has-wallpaper || root.compact ? Theme.ink : Theme.muted;
+        if root.compact: target-banner := Rectangle {
+            property <color> location-color: Theme.muted;
             height: 28px;
             HorizontalLayout {
-                padding-left: 10px; padding-right: 10px; spacing: 8px;
+                padding-left: 4px; spacing: 8px;
                 Rectangle {
                     width: 12px; height: 12px;
                     y: (parent.height - self.height) / 2;
@@ -136,11 +130,11 @@ export component AccountsPage inherits GlassBackdrop {
                         accessible-role: none;
                     }
                 }
-                Text { text: root.target-label; color: root.can-fill ? Theme.ink : Theme.warning; overflow: elide; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
+                Text { text: root.can-fill ? "填入  " + root.target-label : root.target-label; color: root.can-fill ? Theme.ink : Theme.warning; overflow: elide; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
                 if root.target-detail-label != "" && (!root.show-target-location || root.target-detail.coordinates == ""): Text {
                     text: root.show-target-location ? root.target-detail-label : root.target-location;
                     color: target-banner.location-color; font-size: 12px; vertical-alignment: center;
-                    horizontal-stretch: 0; overflow: elide; max-width: 295px;
+                    horizontal-stretch: 0; overflow: elide; max-width: 180px;
                 }
                 if root.show-target-location && root.target-detail.coordinates != "": Rectangle {
                     horizontal-stretch: 0;
@@ -188,7 +182,7 @@ export component AccountsPage inherits GlassBackdrop {
             border-width: root.compact ? 0px : 1px;
             border-color: root.glass-dock-line;
             border-radius: 13px;
-            height: (root.compact || root.wide-list ? Theme.control-height : Theme.control-height * 2 + 8px) + self.pad * 2;
+            height: root.compact ? 38px : (root.wide-list ? Theme.control-height : Theme.control-height * 2 + 8px) + self.pad * 2;
             Rectangle {
                 property <length> add-w: root.compact ? 0px : 108px;
                 property <length> filter-w: root.compact ? 0px : root.wide-list ? min(248px, self.width * 0.34) : self.width;
@@ -202,7 +196,7 @@ export component AccountsPage inherits GlassBackdrop {
                     glass: true;
                     x: 0px; y: 0px;
                     width: root.compact ? parent.width : root.wide-list ? parent.width - parent.filter-w - parent.add-w - 16px : parent.width - parent.add-w - 8px;
-                    height: Theme.control-height;
+                    height: root.compact ? 38px : Theme.control-height;
                     label: "搜索账号";
                     text <=> root.query;
                     placeholder-text: "搜索账号 · 支持拼音和简拼";
@@ -301,7 +295,7 @@ export component AccountsPage inherits GlassBackdrop {
             property <length> inset: root.compact ? 0px : 6px;
             property <length> header-h: root.compact ? 0px : 34px;
             specular: !root.compact;
-            background: root.compact ? transparent : root.has-wallpaper ? Theme.surface.with-alpha(1 - root.wallpaper-amount) : Theme.glass-card;
+            background: root.compact ? (root.has-wallpaper ? Theme.surface.with-alpha(0.32) : transparent) : root.has-wallpaper ? Theme.surface.with-alpha(1 - root.wallpaper-amount) : Theme.glass-card;
             border-width: root.compact ? 0px : 1px;
             border-color: root.has-wallpaper ? Theme.glass-line : Theme.glass-line;
             vertical-stretch: root.compact ? 0 : 1;
@@ -358,38 +352,25 @@ export component AccountsPage inherits GlassBackdrop {
                     pointer-event(event) => { if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) { root.request-context((self.absolute-position.x + self.mouse-x) / 1px, (self.absolute-position.y + self.mouse-y) / 1px); } }
                     VerticalLayout {
                         y: 0px;
-                        width: parent.width;
+                        width: parent.width - (results.content-height > results.visible-height ? 16px : 0px);
                         height: root.entries.length > 0 ? root.entries.length * root.row-stride - (root.row-stride - root.row-height) : root.compact ? 52px : 0px;
                         spacing: root.row-stride - root.row-height;
                         for entry[index] in root.entries: Rectangle {
                             property <bool> marked: root.account-batch ? entry.checked : index == root.selected;
                             property <string> accessible-title: entry.sensitive ? "敏感 · " + entry.title : entry.title;
                             height: root.row-height;
-                            border-radius: root.compact ? 11px : 9px;
-                            property <color> row-fill: self.marked ? Theme.selection : row-touch.has-hover ? Theme.hover : Theme.surface;
-                            background: root.compact
-                                ? (!self.marked && !row-touch.has-hover
-                                    ? root.quick-fill-card
-                                    : self.marked
-                                        ? Theme.selection.with-alpha(root.has-wallpaper ? root.quick-fill-wallpaper-selected : Theme.dark ? 0.72 : 0.80)
-                                        : Theme.glass-control-hover)
-                                : root.has-wallpaper
-                                    ? (self.marked
-                                        ? Theme.selection.with-alpha(root.wallpaper-selected-fill)
-                                        : row-touch.has-hover
-                                            ? Theme.hover.with-alpha(root.wallpaper-control-fill)
-                                            : Theme.surface.with-alpha(root.wallpaper-card-fill))
-                                    : self.marked ? Theme.selection.with-alpha(Theme.dark ? 0.78 : 0.76)
-                                    : row-touch.has-hover ? Theme.glass-control-hover : transparent;
-                            border-width: root.compact ? 1px : self.marked ? 1px : 0px;
-                            border-color: self.marked ? Theme.selection-line : root.compact ? root.quick-fill-line : Theme.glass-line-subtle;
+                            border-radius: 9px;
+                            background: self.marked ? Theme.selection.with-alpha(root.has-wallpaper ? (root.compact ? root.quick-fill-wallpaper-selected : root.wallpaper-selected-fill) : 0.82)
+                                : row-touch.has-hover ? Theme.glass-control-hover : transparent;
+                            border-width: self.marked ? 1px : 0px;
+                            border-color: Theme.selection-line;
                             accessible-role: button;
                             accessible-label: (index == root.selected ? "已选择，" : "") + self.accessible-title + "，" + (root.compact ? entry.hint : entry.username + "，" + entry.detail) + (entry.pinned ? "，已置顶" : "") + (entry.has-totp ? "，已启用两步验证" : "") + (root.compact && index == root.selected && entry.default-totp ? "，回车默认填验证码" : "");
                             accessible-action-default => { if (!root.delete-confirm) { root.selected = index; } }
                             if !root.compact && !self.marked: Rectangle { x: 10px; y: parent.height - 1px; width: max(0px, parent.width - 20px); height: 1px; background: Theme.glass-line-subtle; }
                             if self.marked: Rectangle { x: 0px; y: 8px; width: 3px; height: parent.height - 16px; border-radius: 2px; background: Theme.brand; }
-                            if !root.compact: Rectangle {
-                                x: root.account-batch ? 44px : 13px;
+                            Rectangle {
+                                x: root.account-batch ? 44px : 12px;
                                 y: (parent.height - self.height) / 2;
                                 width: 32px; height: 32px;
                                 border-radius: 9px;
@@ -413,36 +394,33 @@ export component AccountsPage inherits GlassBackdrop {
                                     accessible-role: none;
                                 }
                             }
-                            VerticalLayout {
-                                padding: 6px;
-                                padding-left: root.compact ? 13px : root.account-batch ? 82px : 53px;
+                            HorizontalLayout {
+                                padding-left: root.account-batch ? 86px : 54px;
                                 padding-right: root.wide-list ? 158px : 12px;
-                                spacing: 2px;
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    alignment: start;
+                                spacing: 6px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    alignment: center;
+                                    spacing: 2px;
                                     if root.query == "": Text { accessible-label: accessible-title; text: entry.title; color: Theme.ink; font-size: 14px; min-width: 0px; overflow: elide; }
                                     if root.query != "": StyledText { accessible-role: text; accessible-label: accessible-title; text: entry.title-rich; default-color: Theme.ink; default-font-size: 14px; min-width: 0px; max-lines: 1; }
-                                    if root.compact && entry.sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
-                                    if entry.pinned: PinBadge { y: (parent.height - self.height) / 2; }
-                                    if entry.has-totp: TotpBadge { active: root.compact && index == root.selected && entry.default-totp; y: (parent.height - self.height) / 2; }
-                                    if root.compact && index == root.selected && entry.has-totp && root.quick-totp-period > 0: Rectangle {
-                                        y: (parent.height - self.height) / 2;
-                                        height: 20px; width: seconds.preferred-width + 12px;
-                                        border-radius: 10px;
-                                        background: root.countdown-color.with-alpha(0.12);
-                                        accessible-role: text;
-                                        accessible-label: "两步验证码剩余 " + root.quick-totp-remaining + " 秒";
-                                        seconds := Text {
-                                            text: root.quick-totp-remaining <= 1 ? "即将刷新" : root.quick-totp-remaining + "s";
-                                            color: root.countdown-color; font-size: 11px;
-                                            horizontal-alignment: center; vertical-alignment: center; accessible-role: none;
-                                        }
-                                    }
-                                    if root.compact && entry.title-matched && !entry.pinned: MatchBadge { y: (parent.height - self.height) / 2; }
+                                    if (root.compact ? entry.hint : entry.username) != "": StyledText { accessible-role: text; accessible-label: root.compact ? entry.hint : entry.username; text: root.compact ? entry.hint-rich : entry.user-rich; default-color: root.has-wallpaper || root.compact ? Theme.text : Theme.text; default-font-size: 12px; min-width: 0px; max-lines: 1; }
+                                    if !root.compact && !root.wide-list && entry.detail != "": StyledText { accessible-role: text; accessible-label: entry.detail; text: entry.detail-rich; default-color: root.has-wallpaper ? Theme.ink : Theme.muted; default-font-size: 12px; min-width: 0px; max-lines: 1; }
                                 }
-                                StyledText { accessible-role: text; accessible-label: root.compact ? entry.hint : entry.username; text: root.compact ? entry.hint-rich : entry.user-rich; default-color: root.has-wallpaper || root.compact ? Theme.ink.with-alpha(0.84) : Theme.text; default-font-size: 12px; min-width: 0px; max-lines: 1; }
-                                if !root.compact && !root.wide-list: StyledText { accessible-role: text; accessible-label: entry.detail; text: entry.detail-rich; default-color: root.has-wallpaper ? Theme.ink : Theme.muted; default-font-size: 12px; min-width: 0px; max-lines: 1; }
+                                if entry.sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
+                                if entry.pinned: PinBadge { y: (parent.height - self.height) / 2; }
+                                if root.compact && entry.title-matched: MatchBadge { y: (parent.height - self.height) / 2; }
+                                if entry.has-totp: TotpBadge { active: root.compact && index == root.selected && entry.default-totp; y: (parent.height - self.height) / 2; }
+                                if root.compact && index == root.selected && entry.has-totp && root.quick-totp-period > 0: Text {
+                                    width: 52px;
+                                    accessible-role: text;
+                                    accessible-label: "两步验证剩余 " + root.quick-totp-remaining + " 秒";
+                                    text: root.quick-totp-remaining <= 1 ? "即将刷新" : root.quick-totp-remaining + "s";
+                                    font-family: root.quick-totp-remaining <= 1 ? "Microsoft YaHei UI" : "Consolas";
+                                    color: root.countdown-color; font-size: 12px;
+                                    horizontal-alignment: right; vertical-alignment: center;
+                                }
                             }
                             if root.wide-list && entry.detail != "": Rectangle {
                                 x: parent.width - 148px; width: 136px;
@@ -483,10 +461,8 @@ export component AccountsPage inherits GlassBackdrop {
                                 changed has-focus => { if (self.has-focus) { root.selected = index; root.scroll-selected(); } }
                             }
                         }
-                        if root.compact && root.entries.length == 0: SectionCard {
+                        if root.compact && root.entries.length == 0: Rectangle {
                             height: 52px;
-                            background: root.quick-fill-card;
-                            border-color: root.quick-fill-line;
                             Text {
                                 x: 14px; width: parent.width - 28px; height: parent.height;
                                 text: root.query == "" && root.category == "" && root.tag == ""
@@ -520,23 +496,18 @@ export component AccountsPage inherits GlassBackdrop {
         }
         if root.compact && root.status == "": Rectangle {
             vertical-stretch: 1; min-height: 30px;
-            SectionCard {
-                height: 30px; y: (parent.height - self.height) / 2;
-                border-radius: 11px;
-                background: root.quick-fill-card;
-                border-color: root.quick-fill-line;
+            Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
+            if root.quick-totp-period > 0: Rectangle {
+                height: 2px;
+                width: parent.width * clamp(root.quick-totp-remaining / max(1, root.quick-totp-period), 0, 1);
+                background: root.countdown-color;
                 accessible-role: none;
-                if root.quick-totp-period > 0: Rectangle {
-                    x: 10px; y: parent.height - 2px; height: 2px;
-                    width: (parent.width - 20px) * clamp(root.quick-totp-remaining / max(1, root.quick-totp-period), 0, 1);
-                    background: root.countdown-color;
-                }
             }
             HorizontalLayout {
                 height: 30px; y: (parent.height - self.height) / 2;
-                padding-left: 8px; padding-right: 6px; spacing: root.selected-has-totp && root.selected-has-password ? 5px : 10px;
+                spacing: root.selected-has-totp && root.selected-has-password ? 5px : 10px;
                 alignment: start;
-                KeyHint { y: (parent.height - self.height) / 2; keys: "Enter"; action: root.selected-default-totp ? "验证码" : "密码"; action-color: Theme.brand; pill: true; }
+                KeyHint { y: (parent.height - self.height) / 2; keys: "Enter"; action: root.selected-default-totp ? "填验证码" : "填密码"; action-color: Theme.brand; primary: true; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Enter"; action: "用户名"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; opacity: root.selected-has-totp && !root.selected-has-password ? 0.42 : 1; keys: "Shift+Enter"; action: "连填"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Shift+M"; action: "管理"; action-color: root.list-label-color; }

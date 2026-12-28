@@ -62,12 +62,8 @@ export component AppWindow inherits Window {
     private property <float> wallpaper-text-fill: 1 - root.wallpaper-amount * 0.1;
     private property <float> wallpaper-card-fill: 1 - root.wallpaper-amount * 0.62;
     private property <float> wallpaper-selected-fill: 1 - root.wallpaper-amount * 0.40;
-    private property <float> quick-fill-wallpaper-card: 1 - root.wallpaper-amount * 0.80;
     private property <float> quick-fill-wallpaper-selected: 1 - root.wallpaper-amount * 0.56;
     private property <float> quick-fill-wallpaper-input: 1 - root.wallpaper-amount * 0.74;
-    private property <color> quick-fill-card: root.has-wallpaper
-        ? Theme.surface.with-alpha(root.quick-fill-wallpaper-card) : Theme.quick-fill-glass;
-    private property <color> quick-fill-line: Theme.quick-fill-glass-line;
     private property <color> wallpaper-caption-fill: root.has-wallpaper ? Theme.surface.with-alpha(root.wallpaper-text-fill) : transparent;
     private property <color> glass-caption-fill: root.has-wallpaper ? Theme.surface.with-alpha(root.wallpaper-card-fill) : Theme.glass-control;
     private property <color> glass-dock-fill: root.has-wallpaper ? Theme.surface.with-alpha(root.wallpaper-card-fill) : Theme.glass-card;
@@ -528,11 +524,8 @@ export component AppWindow inherits Window {
             wallpaper-text-fill: root.wallpaper-text-fill;
             wallpaper-card-fill: root.wallpaper-card-fill;
             wallpaper-selected-fill: root.wallpaper-selected-fill;
-            quick-fill-wallpaper-card: root.quick-fill-wallpaper-card;
             quick-fill-wallpaper-selected: root.quick-fill-wallpaper-selected;
             quick-fill-wallpaper-input: root.quick-fill-wallpaper-input;
-            quick-fill-card: root.quick-fill-card;
-            quick-fill-line: root.quick-fill-line;
             wallpaper-caption-fill: root.wallpaper-caption-fill;
             glass-caption-fill: root.glass-caption-fill;
             glass-dock-fill: root.glass-dock-fill;
