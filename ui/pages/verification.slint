@@ -48,8 +48,8 @@ export component VerificationPage inherits GlassBackdrop {
                 }
                 VerticalLayout {
                     padding: 8px; padding-left: 14px; spacing: 2px;
-                    Text { text: root.verification-action; font-size: 12px; font-weight: 600; color: Theme.brand; }
-                    Text { text: root.verification-target; font-size: 14px; font-weight: 700; wrap: char-wrap; max-lines: 2; overflow: elide; color: Theme.ink; vertical-alignment: center; }
+                    Text { text: root.verification-action; font-size: 12px; color: Theme.brand; }
+                    Text { text: root.verification-target; font-size: 14px; wrap: char-wrap; max-lines: 2; overflow: elide; color: Theme.ink; vertical-alignment: center; }
                     Text { text: "验证通过后，仅授权上方所列的本次操作。"; font-size: 11.5px; overflow: elide; color: Theme.text; }
                 }
             }
@@ -94,7 +94,7 @@ export component VerificationPage inherits GlassBackdrop {
                         Image { source: @image-url("../../assets/icons/shield.svg"); width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.brand; }
                         VerticalLayout {
                             alignment: center;
-                            Text { text: root.verify-source == 0 ? "使用 Windows 账户密码" : "使用 PIN 或 Windows Hello"; color: Theme.ink; font-weight: 600; font-size: 12px; }
+                            Text { text: root.verify-source == 0 ? "使用 Windows 账户密码" : "使用 PIN 或 Windows Hello"; color: Theme.ink; font-size: 12px; }
                             Text { text: "在 Windows 安全窗口中确认当前账户身份。"; color: Theme.text; font-size: 12px; }
                         }
                     }

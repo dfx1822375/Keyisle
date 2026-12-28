@@ -41,7 +41,7 @@ export component MaintenancePage inherits GlassBackdrop {
                         padding: 14px; spacing: 8px;
                         HorizontalLayout {
                             spacing: 10px;
-                            Text { text: "受管本地备份：" + root.backup-count + " 个"; font-weight: 600; color: Theme.ink; vertical-alignment: center; }
+                            Text { text: "受管本地备份：" + root.backup-count + " 个"; color: Theme.ink; vertical-alignment: center; }
                             Rectangle { horizontal-stretch: 1; }
                             Button { icon: @image-url("../../assets/icons/archive.svg"); text: "查看本地备份列表"; enabled: !root.ui-blocked; clicked => { root.open-backups(); } }
                         }
@@ -57,7 +57,7 @@ export component MaintenancePage inherits GlassBackdrop {
                 SectionCard {
                     VerticalLayout {
                         padding: 14px; spacing: 8px;
-                        Text { text: "当前主密码"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
+                        Text { text: "当前主密码"; font-size: 12.5px; color: Theme.text; }
                         current-master-input := SecretField {
                             text <=> root.current-master;
                             label: "当前主密码";
@@ -70,7 +70,7 @@ export component MaintenancePage inherits GlassBackdrop {
                                 }
                             }
                         }
-                        Text { text: "新主密码（至少 10 个字符）"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
+                        Text { text: "新主密码（至少 10 个字符）"; font-size: 12.5px; color: Theme.text; }
                         new-master-input := SecretField {
                             text <=> root.new-master;
                             label: "新主密码";
@@ -80,7 +80,7 @@ export component MaintenancePage inherits GlassBackdrop {
                             accepted => { if (!root.ui-blocked && !root.backups-confirm) { new-confirm-input.focus(); } }
                         }
                         StrengthMeter { hint: root.master-strength-hint(root.new-master); }
-                        Text { text: "确认新主密码"; font-size: 12.5px; font-weight: 600; color: Theme.text; }
+                        Text { text: "确认新主密码"; font-size: 12.5px; color: Theme.text; }
                         new-confirm-input := SecretField {
                             text <=> root.new-confirmation;
                             label: "确认新主密码";

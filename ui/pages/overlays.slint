@@ -48,7 +48,7 @@ export component ResetModal inherits GlassBackdrop {
                 VerticalLayout {
                     padding: 12px; padding-left: 14px; spacing: 4px;
                     Text { text: root.reset-incomplete ? "还原已确认，但有文件尚未清除。关闭占用文件的程序后继续；重启也会继续完成。" : "永久清除账号、所有软件管理的密码库、自动备份、升级前备份和恢复副本，并将设置恢复默认。"; font-size: 12.5px; color: Theme.danger; wrap: word-wrap; }
-                    Text { text: root.reset-summary; font-size: 12.5px; font-weight: 600; color: Theme.ink; wrap: word-wrap; }
+                    Text { text: root.reset-summary; font-size: 12.5px; color: Theme.ink; wrap: word-wrap; }
                 }
             }
             Text { text: "外部手动导出的备份保留。普通删除不保证清除磁盘上的旧数据痕迹。完成后软件重新启动，回到创建密码库页面。"; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
@@ -124,7 +124,7 @@ export component CsvModal inherits Rectangle {
                     background: Theme.glass-card-muted; border-color: Theme.glass-line-subtle; height: 64px;
                     Text {
                         text: root.csv-importing ? "正在创建加密备份并导入账号…" : "正在识别账号…";
-                        font-size: 13.5px; font-weight: 600; color: Theme.text;
+                        font-size: 13.5px; color: Theme.text;
                         horizontal-alignment: center; vertical-alignment: center;
                     }
                 }
@@ -140,7 +140,7 @@ export component CsvModal inherits Rectangle {
                         padding: 12px; spacing: 8px;
                         Text {
                             text: "检测到 KeePass 导出存在反斜杠转义歧义，请按实际导出格式选择后再生成预览（标准 RFC 保留 \\\\，KeePass 1.x 格式会将 \\\\ 还原为 \\）：";
-                            font-size: 12.5px; font-weight: 600; color: Theme.warning; wrap: word-wrap;
+                            font-size: 12.5px; color: Theme.warning; wrap: word-wrap;
                         }
                         HorizontalLayout {
                             spacing: 8px;
@@ -170,7 +170,7 @@ export component CsvModal inherits Rectangle {
                             if root.csv-count > 0: Rectangle { x: 10px; y: 1px; width: max(0px, parent.width - 20px); height: 3px; border-radius: 1.5px; background: Theme.brand; accessible-role: none; }
                             VerticalLayout {
                                 padding: 8px; spacing: 2px; alignment: center;
-                                Text { text: root.csv-count; font-family: "Consolas"; font-size: 20px; font-weight: 700; color: root.csv-count > 0 ? Theme.brand : Theme.muted; horizontal-alignment: center; accessible-role: none; }
+                                Text { text: root.csv-count; font-size: 20px; color: root.csv-count > 0 ? Theme.brand : Theme.muted; horizontal-alignment: center; accessible-role: none; }
                                 Text { text: "可导入"; font-size: 11.5px; color: Theme.muted; horizontal-alignment: center; accessible-role: none; }
                             }
                         }
@@ -178,7 +178,7 @@ export component CsvModal inherits Rectangle {
                             horizontal-stretch: 1; background: Theme.glass-card-muted; border-color: Theme.glass-line;
                             VerticalLayout {
                                 padding: 8px; spacing: 2px; alignment: center;
-                                Text { text: root.csv-duplicates; font-family: "Consolas"; font-size: 20px; font-weight: 700; color: Theme.ink; horizontal-alignment: center; accessible-role: none; }
+                                Text { text: root.csv-duplicates; font-size: 20px; color: Theme.ink; horizontal-alignment: center; accessible-role: none; }
                                 Text { text: "重复跳过"; font-size: 11.5px; color: Theme.muted; horizontal-alignment: center; accessible-role: none; }
                             }
                         }
@@ -186,7 +186,7 @@ export component CsvModal inherits Rectangle {
                             horizontal-stretch: 1; background: Theme.glass-card-muted; border-color: Theme.glass-line;
                             VerticalLayout {
                                 padding: 8px; spacing: 2px; alignment: center;
-                                Text { text: root.csv-skipped; font-family: "Consolas"; font-size: 20px; font-weight: 700; color: root.csv-skipped > 0 ? Theme.warning : Theme.muted; horizontal-alignment: center; accessible-role: none; }
+                                Text { text: root.csv-skipped; font-size: 20px; color: root.csv-skipped > 0 ? Theme.warning : Theme.muted; horizontal-alignment: center; accessible-role: none; }
                                 Text { text: "不适用"; font-size: 11.5px; color: Theme.muted; horizontal-alignment: center; accessible-role: none; }
                             }
                         }

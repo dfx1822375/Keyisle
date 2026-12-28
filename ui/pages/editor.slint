@@ -66,12 +66,12 @@ export component EditorPage inherits GlassBackdrop {
                 SectionCard {
                     VerticalLayout {
                         padding: 14px; spacing: 6px;
-                        Text { text: "登录凭据"; color: Theme.ink; font-weight: 700; font-size: 14px; }
-                        Text { text: "名称"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        Text { text: "登录凭据"; color: Theme.ink; font-weight: 600; font-size: 15px; }
+                        Text { text: "名称"; font-size: 12px; color: Theme.text; }
                         edit-name-input := LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-title; placeholder-text: "例如：企业邮箱 / GitHub"; edited => { root.edit-dirty = true; root.activity(); } }
-                        Text { text: "用户名"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        Text { text: "用户名"; font-size: 12px; color: Theme.text; }
                         LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-user; placeholder-text: "登录账号、邮箱或手机号"; edited => { root.edit-dirty = true; root.activity(); } }
-                        Text { text: "密码"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        Text { text: "密码"; font-size: 12px; color: Theme.text; }
                         HorizontalLayout {
                             spacing: 6px;
                             SecretField {
@@ -113,7 +113,7 @@ export component EditorPage inherits GlassBackdrop {
                 SectionCard {
                     VerticalLayout {
                         padding: 14px; spacing: 6px;
-                        Text { text: "两步验证（2FA / TOTP）"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                        Text { text: "两步验证（2FA / TOTP）"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                         if root.edit-totp-mode == 1: SectionCard {
                             specular: false;
                             background: Theme.glass-card-muted;
@@ -123,7 +123,7 @@ export component EditorPage inherits GlassBackdrop {
                                 padding: 8px; padding-left: 10px; spacing: 8px; alignment: space-between;
                                 Text {
                                     text: "已配置两步验证（" + root.edit-totp-existing-digits + " 位）· 原密钥已加密隐藏";
-                                    color: Theme.ink; font-size: 12.5px; font-weight: 600;
+                                    color: Theme.ink; font-size: 12.5px;
                                     vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                                 }
                                 HorizontalLayout {
@@ -153,7 +153,7 @@ export component EditorPage inherits GlassBackdrop {
                                 padding: 8px; padding-left: 10px; spacing: 8px; alignment: space-between;
                                 Text {
                                     text: "保存账号后将移除此账号的两步验证配置";
-                                    color: Theme.danger; font-size: 12.5px; font-weight: 600;
+                                    color: Theme.danger; font-size: 12.5px;
                                     vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                                 }
                                 Button {
@@ -170,7 +170,7 @@ export component EditorPage inherits GlassBackdrop {
                                 spacing: 8px;
                                 Text {
                                     text: root.edit-totp-mode == 2 ? "新验证器密钥或 otpauth:// 链接" : "验证器密钥或 otpauth:// 链接（可选）";
-                                    font-size: 12px; font-weight: 600; color: Theme.text;
+                                    font-size: 12px; color: Theme.text;
                                     vertical-alignment: center; horizontal-stretch: 1;
                                 }
                                 if root.edit-totp-mode == 2: Button {
@@ -244,7 +244,7 @@ export component EditorPage inherits GlassBackdrop {
                                         Text { text: "当前验证码预览"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                                         Text {
                                             text: root.edit-totp-preview;
-                                            font-family: "Consolas"; font-size: 16px; font-weight: 700;
+                                            font-family: "Consolas"; font-size: 16px;
                                             color: Theme.brand; vertical-alignment: center;
                                             accessible-role: none;
                                         }
@@ -252,7 +252,7 @@ export component EditorPage inherits GlassBackdrop {
                                         Text {
                                             text: root.edit-totp-remaining + " 秒后刷新";
                                             color: root.edit-totp-remaining <= 5 ? Theme.warning : Theme.muted;
-                                            font-size: 12px; font-weight: 600; vertical-alignment: center;
+                                            font-size: 12px; vertical-alignment: center;
                                             accessible-role: none;
                                         }
                                     }
@@ -279,14 +279,14 @@ export component EditorPage inherits GlassBackdrop {
                 SectionCard {
                     VerticalLayout {
                         padding: 14px; spacing: 6px;
-                        Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                        Text { text: "分类与备注"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                         HorizontalLayout {
                             spacing: 12px;
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 spacing: 4px;
                                 alignment: start;
-                                Text { text: "分类"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                Text { text: "分类"; font-size: 12px; color: Theme.text; }
                                 LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-category; placeholder-text: "例如：工作 / 内网"; edited => { root.edit-dirty = true; root.activity(); } }
                                 if root.edit-categories.length > 1: GlassComboBox {
                                     height: Theme.control-height;
@@ -303,7 +303,7 @@ export component EditorPage inherits GlassBackdrop {
                                 horizontal-stretch: 1;
                                 spacing: 4px;
                                 alignment: start;
-                                Text { text: "标签（逗号分隔）"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                                Text { text: "标签（逗号分隔）"; font-size: 12px; color: Theme.text; }
                                 LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-tags; placeholder-text: "例如：客户端，VPN"; edited => { root.edit-dirty = true; root.activity(); } }
                                 if root.edit-tag-options.length > 1: HorizontalLayout {
                                     spacing: 6px;
@@ -326,9 +326,9 @@ export component EditorPage inherits GlassBackdrop {
                                 }
                             }
                         }
-                        Text { text: "网址"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        Text { text: "网址"; font-size: 12px; color: Theme.text; }
                         LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-url; placeholder-text: "https://…（支持搜索命中与详情页打开）"; edited => { root.edit-dirty = true; root.activity(); } }
-                        Text { text: "备注"; font-size: 12px; font-weight: 600; color: Theme.text; }
+                        Text { text: "备注"; font-size: 12px; color: Theme.text; }
                         TextEdit { enabled: !root.ui-blocked; text <=> root.edit-notes; height: 78px; edited => { root.edit-dirty = true; root.activity(); } }
                     }
                 }

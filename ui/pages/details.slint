@@ -79,7 +79,7 @@ export component DetailsPage inherits GlassBackdrop {
                     HorizontalLayout {
                         spacing: 8px; alignment: start;
                         Text {
-                            text: root.details-title; font-size: 20px; font-weight: 700; color: Theme.ink; overflow: elide;
+                            text: root.details-title; font-size: 20px; font-weight: 600; color: Theme.ink; overflow: elide;
                             min-width: 0px;
                             accessible-label: root.details-sensitive ? "敏感项 · " + root.details-title : root.details-title;
                         }
@@ -95,14 +95,14 @@ export component DetailsPage inherits GlassBackdrop {
                     SectionCard {
                         VerticalLayout {
                             padding: 14px; spacing: 5px;
-                            Text { text: "登录凭据"; color: Theme.ink; font-weight: 700; font-size: 14px; }
-                            Text { text: "用户名"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            Text { text: "登录凭据"; color: Theme.ink; font-weight: 600; font-size: 15px; }
+                            Text { text: "用户名"; color: Theme.text; font-size: 12px; }
                             HorizontalLayout {
                                 spacing: 6px;
                                 details-user-input := LineEdit { horizontal-stretch: 1; height: Theme.control-height; text: root.details-user; read-only: true; placeholder-text: "未填写"; accessible-label: "详情用户名"; }
                                 Button { icon: @image-url("../../assets/icons/copy.svg"); width: 120px; text: "复制用户名"; label-padding: 10px; enabled: root.details-user != "" && !root.ui-blocked; clicked => { root.copy-details-user(); } }
                             }
-                            Text { text: "密码"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            Text { text: "密码"; color: Theme.text; font-size: 12px; }
                             HorizontalLayout {
                                 spacing: 6px;
                                 details-password-input := SecretField {
@@ -114,7 +114,7 @@ export component DetailsPage inherits GlassBackdrop {
                                 }
                                 Button { icon: @image-url("../../assets/icons/copy.svg"); width: 120px; text: "复制密码"; label-padding: 10px; enabled: root.details-has-password && !root.ui-blocked; clicked => { root.copy-details-password(); } }
                             }
-                            if root.details-totp-digits > 0: Text { text: "两步验证码（2FA）"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            if root.details-totp-digits > 0: Text { text: "两步验证码（2FA）"; color: Theme.text; font-size: 12px; }
                             if root.details-totp-digits > 0: HorizontalLayout {
                                 spacing: 6px;
                                 Rectangle {
@@ -133,7 +133,6 @@ export component DetailsPage inherits GlassBackdrop {
                                                 : root.details-totp-digits == 8 ? "•••• ••••" : "••• •••";
                                             font-family: "Consolas";
                                             font-size: 15px;
-                                            font-weight: 700;
                                             color: root.details-totp-revealed ? Theme.brand : Theme.muted;
                                             vertical-alignment: center;
                                             accessible-role: none;
@@ -142,7 +141,6 @@ export component DetailsPage inherits GlassBackdrop {
                                         if root.details-totp-period > 0: Text {
                                             text: root.details-totp-remaining + "s";
                                             font-size: 12px;
-                                            font-weight: 600;
                                             color: root.details-totp-remaining <= 5 ? Theme.warning : Theme.muted;
                                             vertical-alignment: center;
                                             accessible-role: text;
@@ -185,11 +183,11 @@ export component DetailsPage inherits GlassBackdrop {
                     SectionCard {
                         VerticalLayout {
                             padding: 14px; spacing: 5px;
-                            Text { text: "分类与备注"; color: Theme.ink; font-weight: 700; font-size: 14px; }
+                            Text { text: "分类与备注"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                             HorizontalLayout {
                                 spacing: 12px;
-                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "分类"; color: Theme.text; font-weight: 600; font-size: 12px; } ReadValue { horizontal-stretch: 1; value: root.details-category; label: "详情分类"; } }
-                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "标签"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "分类"; color: Theme.text; font-size: 12px; } ReadValue { horizontal-stretch: 1; value: root.details-category; label: "详情分类"; } }
+                                VerticalLayout { horizontal-stretch: 1; spacing: 4px; Text { text: "标签"; color: Theme.text; font-size: 12px; }
                                     if root.details-tags.length == 0: ReadValue { label: "详情标签"; }
                                     if root.details-tags.length > 0: ScrollView {
                                         height: 36px; min-width: 0px;
@@ -205,13 +203,13 @@ export component DetailsPage inherits GlassBackdrop {
                                     }
                                 }
                             }
-                            Text { text: "网址"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            Text { text: "网址"; color: Theme.text; font-size: 12px; }
                             HorizontalLayout {
                                 spacing: 6px;
                                 ReadValue { horizontal-stretch: 1; value: root.details-url; label: "详情网址"; }
                                 Button { icon: @image-url("../../assets/icons/external.svg"); width: 120px; text: "打开网址"; label-padding: 10px; enabled: root.details-url != "" && !root.ui-blocked; clicked => { root.open-entry-url(); } }
                             }
-                            Text { text: "备注"; color: Theme.text; font-weight: 600; font-size: 12px; }
+                            Text { text: "备注"; color: Theme.text; font-size: 12px; }
                             ReadValue { value: root.details-notes; multiline: true; label: "详情备注"; }
                         }
                     }

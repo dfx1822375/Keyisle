@@ -18,7 +18,6 @@ export component AccountsPage inherits GlassBackdrop {
     in property <color> glass-dock-fill;
     in property <color> glass-dock-line;
     in property <color> list-label-color;
-    in property <color> wallpaper-outline;
     in property <image> no-icon;
 
     in property <[EntryRow]> entries;
@@ -111,7 +110,7 @@ export component AccountsPage inherits GlassBackdrop {
             spacing: 8px;
             padding-right: 36px;
             BrandMark { width: 26px; height: 26px; y: (parent.height - self.height) / 2; }
-            Text { text: "快速填充"; font-size: 16px; font-weight: 700; color: Theme.ink; stroke: root.wallpaper-outline; stroke-width: 2px; stroke-style: outside; vertical-alignment: center; horizontal-stretch: 0; }
+            Text { text: "快速填充"; font-size: 15px; font-weight: 600; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 0; }
             Rectangle { horizontal-stretch: 1; }
             ListCaption { y: (parent.height - self.height) / 2; height: 24px; border-radius: 12px; text: root.entries.length + " 个结果"; text-color: root.list-label-color; background: root.quick-fill-card; border-width: 1px; border-color: root.quick-fill-line; }
             KeyHint { y: (parent.height - self.height) / 2; pill: true; keys: "Esc"; action: "收起"; action-color: root.list-label-color; fill-alpha: root.has-wallpaper ? root.quick-fill-wallpaper-card : 1; }
@@ -137,7 +136,7 @@ export component AccountsPage inherits GlassBackdrop {
                         accessible-role: none;
                     }
                 }
-                Text { text: root.target-label; color: root.can-fill ? Theme.ink : Theme.warning; font-weight: 600; overflow: elide; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
+                Text { text: root.target-label; color: root.can-fill ? Theme.ink : Theme.warning; overflow: elide; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
                 if root.target-detail-label != "" && (!root.show-target-location || root.target-detail.coordinates == ""): Text {
                     text: root.show-target-location ? root.target-detail-label : root.target-location;
                     color: target-banner.location-color; font-size: 12px; vertical-alignment: center;
@@ -163,7 +162,7 @@ export component AccountsPage inherits GlassBackdrop {
         if !root.compact: HorizontalLayout {
             height: 30px; spacing: 10px; padding-right: 116px;
             BrandMark { width: 30px; height: 30px; y: (parent.height - self.height) / 2; }
-            Text { text: "Keyisle"; font-size: 19px; font-weight: 700; color: Theme.ink; stroke: root.wallpaper-outline; stroke-width: 2px; stroke-style: outside; vertical-alignment: center; horizontal-stretch: 0; }
+            Text { text: "Keyisle"; font-size: 17px; font-weight: 600; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 0; }
             if !root.update-available: ListCaption {
                 y: (parent.height - self.height) / 2;
                 text: "本地加密库";
@@ -317,7 +316,7 @@ export component AccountsPage inherits GlassBackdrop {
                     padding-left: 14px; padding-right: 12px; spacing: 8px;
                     Text {
                         text: root.entries.length + " 个账号";
-                        color: root.list-label-color; font-size: 12px; font-weight: 600;
+                        color: root.list-label-color; font-size: 12px;
                         vertical-alignment: center; horizontal-stretch: 0;
                     }
                     Rectangle { horizontal-stretch: 1; }
@@ -336,7 +335,7 @@ export component AccountsPage inherits GlassBackdrop {
                         width: 144px;
                         Text {
                             x: 0px; width: parent.width; height: parent.height;
-                            text: "分类 · 标签"; color: root.list-label-color; font-size: 12px; font-weight: 600;
+                            text: "分类 · 标签"; color: root.list-label-color; font-size: 12px;
                             vertical-alignment: center;
                         }
                     }
@@ -407,8 +406,8 @@ export component AccountsPage inherits GlassBackdrop {
                                     width: parent.width; height: parent.height;
                                     text: entry.initial;
                                     color: Theme.icon-brand;
-                                    font-size: 13.5px;
-                                    font-weight: 700;
+                                    font-size: 13px;
+                                    font-weight: 600;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                     accessible-role: none;
@@ -422,7 +421,7 @@ export component AccountsPage inherits GlassBackdrop {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     alignment: start;
-                                    if root.query == "": Text { accessible-label: accessible-title; text: entry.title; color: Theme.ink; font-size: 14px; font-weight: 600; min-width: 0px; overflow: elide; }
+                                    if root.query == "": Text { accessible-label: accessible-title; text: entry.title; color: Theme.ink; font-size: 14px; min-width: 0px; overflow: elide; }
                                     if root.query != "": StyledText { accessible-role: text; accessible-label: accessible-title; text: entry.title-rich; default-color: Theme.ink; default-font-size: 14px; min-width: 0px; max-lines: 1; }
                                     if root.compact && entry.sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
                                     if entry.pinned: PinBadge { y: (parent.height - self.height) / 2; }
@@ -436,7 +435,7 @@ export component AccountsPage inherits GlassBackdrop {
                                         accessible-label: "两步验证码剩余 " + root.quick-totp-remaining + " 秒";
                                         seconds := Text {
                                             text: root.quick-totp-remaining <= 1 ? "即将刷新" : root.quick-totp-remaining + "s";
-                                            color: root.countdown-color; font-size: 11px; font-weight: 600;
+                                            color: root.countdown-color; font-size: 11px;
                                             horizontal-alignment: center; vertical-alignment: center; accessible-role: none;
                                         }
                                     }
@@ -614,8 +613,8 @@ export component AccountsPage inherits GlassBackdrop {
                 padding-right: 10px;
                 spacing: 12px;
                 if root.status-success: Rectangle { width: 6px; height: 6px; y: (parent.height - self.height) / 2; border-radius: 3px; background: Theme.success; }
-                Text { text: root.status-success ? root.status : root.shortcut-label + " 快速填充 · F2 编辑 · Alt+Enter 详情"; color: root.status-success ? Theme.success : root.list-label-color; min-width: 0px; font-size: 12px; font-weight: root.has-wallpaper ? 600 : 400; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                Text { text: root.policy-label; color: root.list-label-color; font-size: 12px; font-weight: root.has-wallpaper ? 600 : 400; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+                Text { text: root.status-success ? root.status : root.shortcut-label + " 快速填充 · F2 编辑 · Alt+Enter 详情"; color: root.status-success ? Theme.success : root.list-label-color; min-width: 0px; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text { text: root.policy-label; color: root.list-label-color; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
             }
         }
     }

@@ -34,7 +34,7 @@ export component AboutPage inherits GlassBackdrop {
             VerticalLayout {
                 spacing: 3px;
                 alignment: center;
-                Text { text: "Keyisle"; font-size: 22px; font-weight: 700; color: Theme.ink; }
+                Text { text: "Keyisle"; font-size: 20px; font-weight: 600; color: Theme.ink; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
@@ -44,7 +44,7 @@ export component AboutPage inherits GlassBackdrop {
                         HorizontalLayout {
                             spacing: 4px;
                             Text { text: "版本"; font-size: 12px; color: Theme.muted; accessible-role: none; }
-                            Text { text: root.app-version; font-family: "Consolas"; font-size: 12px; color: Theme.muted; accessible-role: none; }
+                            Text { text: root.app-version; font-size: 12px; color: Theme.muted; accessible-role: none; }
                         }
                     }
                     Text { text: "· " + root.install-mode-label + " · 密屿"; font-size: 12px; color: Theme.muted; }
@@ -66,7 +66,6 @@ export component AboutPage inherits GlassBackdrop {
                 Text {
                     text: root.update-checking ? "正在检查版本更新…" : root.update-downloading ? "正在下载 Keyisle v" + root.update-version + "…" : root.update-installing ? "校验通过，正在锁库并覆盖安装…" : root.update-status != "" ? root.update-status : root.update-available ? "发现新版本 v" + root.update-version + " · 发布者签名已验证" : "在线更新 · 支持不手动退出直接覆盖升级";
                     font-size: 13px;
-                    font-weight: 600;
                     color: root.update-available && !root.update-downloading ? Theme.brand : Theme.ink;
                     wrap: word-wrap;
                 }

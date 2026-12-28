@@ -95,7 +95,7 @@ export component BackupsPage inherits GlassBackdrop {
                             if self.marked: Rectangle { x: 0px; y: 12px; width: 3.5px; height: parent.height - 24px; border-radius: 2px; background: Theme.brand; }
                             VerticalLayout {
                                 padding: 10px; padding-left: root.backup-batch ? 43px : 14px; spacing: 4px;
-                                Text { text: row.title + "  ·  " + row.date; color: Theme.ink; font-weight: 600; }
+                                Text { text: row.title + "  ·  " + row.date; color: Theme.ink; }
                                 Text { text: row.detail; color: Theme.muted; font-size: 12px; overflow: elide; }
                             }
                             backup-touch := TouchArea { enabled: !root.ui-blocked && !root.backup-batch && root.backup-confirm-mode == 0; mouse-cursor: pointer; clicked => { root.selected-backup = index; } }

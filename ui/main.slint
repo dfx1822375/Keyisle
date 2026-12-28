@@ -80,7 +80,6 @@ export component AppWindow inherits Window {
     private property <color> wallpaper-preview-line: root.wallpaper-preview-dark ? #384657 : #d8e2e7;
     private property <color> wallpaper-preview-ink: root.wallpaper-preview-dark ? #eaf0f6 : #192d2b;
     private property <color> list-label-color: root.has-wallpaper || root.compact ? Theme.ink : Theme.live-backdrop ? Theme.ink.with-alpha(0.84) : Theme.muted;
-    private property <color> wallpaper-outline: Theme.canvas.with-alpha(clamp((root.wallpaper-amount - 0.4) * 2, 0, 0.96));
     callback choose-wallpaper();
     callback remove-wallpaper();
     callback reset-wallpaper-draft();
@@ -539,7 +538,6 @@ export component AppWindow inherits Window {
             glass-dock-fill: root.glass-dock-fill;
             glass-dock-line: root.glass-dock-line;
             list-label-color: root.list-label-color;
-            wallpaper-outline: root.wallpaper-outline;
             no-icon: root.no-icon;
             entries: root.entries;
             quick-totp-period: root.quick-totp-period;
