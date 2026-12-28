@@ -89,12 +89,12 @@ export component DetailsPage inherits GlassBackdrop {
                 }
             }
             details-view := FormScrollView {
-                vertical-stretch: 1; content-width: self.visible-width;
                 VerticalLayout {
-                    spacing: 10px; alignment: start; padding-right: details-view.scrollbar-gutter;
+                    alignment: start; padding-right: details-view.scrollbar-gutter;
                     SectionCard {
+                        flat: true;
                         VerticalLayout {
-                            padding: 14px; spacing: 5px;
+                            padding: 12px; spacing: 5px;
                             Text { text: "登录凭据"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                             Text { text: "用户名"; color: Theme.text; font-size: 12px; }
                             HorizontalLayout {
@@ -180,9 +180,11 @@ export component DetailsPage inherits GlassBackdrop {
                             }
                         }
                     }
+                    Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                     SectionCard {
+                        flat: true;
                         VerticalLayout {
-                            padding: 14px; spacing: 5px;
+                            padding: 12px; spacing: 5px;
                             Text { text: "分类与备注"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                             HorizontalLayout {
                                 spacing: 12px;
@@ -217,7 +219,7 @@ export component DetailsPage inherits GlassBackdrop {
             }
             if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
             SectionCard {
-                border-radius: 12px;
+                flat: true;
                 HorizontalLayout {
                     padding: 5px; padding-left: 6px; padding-right: 6px;
                     spacing: 8px;

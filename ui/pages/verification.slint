@@ -54,9 +54,7 @@ export component VerificationPage inherits GlassBackdrop {
                 }
             }
             SectionCard {
-                specular: false;
-                background: root.panel;
-                border-color: Theme.glass-line;
+                flat: true;
                 height: 42px;
                 border-radius: 11px;
                 HorizontalLayout {
@@ -85,10 +83,7 @@ export component VerificationPage inherits GlassBackdrop {
                     accepted => { if (!root.working) { root.verify-selected(); } }
                 }
                 if root.verify-source != 2: SectionCard {
-                    specular: false;
-                    background: root.panel;
-                    border-color: Theme.glass-line-subtle;
-                    border-radius: 10px;
+                    flat: true;
                     HorizontalLayout {
                         alignment: center; spacing: 10px;
                         Image { source: @image-url("../../assets/icons/shield.svg"); width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.brand; }
@@ -102,7 +97,7 @@ export component VerificationPage inherits GlassBackdrop {
             }
             if root.status != "": StatusBanner { text: root.status; success: false; compact: root.compact; }
             SectionCard {
-                border-radius: 12px; background: root.panel;
+                flat: true;
                 HorizontalLayout {
                     padding: 5px; padding-left: 6px; padding-right: 6px;
                     spacing: 8px;

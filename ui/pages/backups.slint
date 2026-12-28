@@ -55,7 +55,7 @@ export component BackupsPage inherits GlassBackdrop {
         focus-on-click: false;
         width: parent.width; height: parent.height;
         VerticalLayout {
-            padding: 16px; spacing: 10px;
+            padding: 16px; spacing: 8px;
             PageHeading {
                 padding-right: 116px;
                 icon: @image-url("../../assets/icons/archive.svg");
@@ -64,7 +64,7 @@ export component BackupsPage inherits GlassBackdrop {
             }
             Text { text: root.backup-directory-label; font-size: 12px; color: Theme.muted; overflow: elide; }
             SectionCard {
-                border-radius: 12px;
+                flat: true;
                 HorizontalLayout {
                     padding: 5px; padding-left: 6px; padding-right: 6px;
                     spacing: 8px;
@@ -82,9 +82,10 @@ export component BackupsPage inherits GlassBackdrop {
                     width: parent.width - 10px; height: parent.height - 10px;
                     content-width: self.visible-width;
                     VerticalLayout {
+                        spacing: 2px;
                         for row[index] in root.backup-rows: Rectangle {
                             property <bool> marked: root.backup-batch ? row.checked : index == root.selected-backup;
-                            height: root.backup-row-height;
+                            height: root.backup-row-height - 2px;
                             border-radius: 8px;
                             background: self.marked ? Theme.selection.with-alpha(Theme.dark ? 0.88 : 0.92) : backup-touch.has-hover ? Theme.glass-control-hover : transparent;
                             border-width: self.marked ? 1px : 0px;
@@ -143,7 +144,7 @@ export component BackupsPage inherits GlassBackdrop {
             }
             if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
             SectionCard {
-                border-radius: 12px;
+                flat: true;
                 HorizontalLayout {
                     padding: 5px; padding-left: 6px; padding-right: 6px;
                     spacing: 8px;

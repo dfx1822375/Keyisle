@@ -210,7 +210,18 @@ export component SectionCard inherits Rectangle {
     @children
 }
 
-export component FormScrollView inherits ScrollView {
+export component FormScrollView inherits SectionCard {
+    specular: false;
+    vertical-stretch: 1;
+    in-out property <length> content-y <=> view.content-y;
+    out property <length> content-height: view.content-height;
+    out property <length> visible-height: view.visible-height;
+    view := ScrollView {
+        x: 1px; y: 4px;
+        width: parent.width - 2px; height: parent.height - 8px;
+        content-width: self.visible-width;
+        @children
+    }
     private property <bool> scrollable: root.content-height > root.visible-height;
     out property <length> scrollbar-gutter;
     // Measure after layout since the gutter itself can change where text wraps.
@@ -1098,7 +1109,7 @@ export component TotpSecretField inherits Rectangle {
             height: Theme.control-height;
             border-radius: 4px;
             border-width: 1px;
-            border-color: secret-input.has-focus ? Theme.brand.with-alpha(0.55) : Theme.glass-control-line;
+            border-color: secret-input.has-focus ? Theme.brand : Theme.glass-line-subtle;
             background: Theme.glass-input;
             TouchArea {
                 enabled: root.enabled;

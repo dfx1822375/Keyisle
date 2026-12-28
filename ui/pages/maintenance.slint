@@ -31,14 +31,12 @@ export component MaintenancePage inherits GlassBackdrop {
             description: "修改主密码并同步加密本地自动备份";
         }
         maintenance-view := FormScrollView {
-            vertical-stretch: 1;
-            content-width: self.visible-width;
             VerticalLayout {
-                spacing: 10px;
                 padding-right: maintenance-view.scrollbar-gutter;
                 SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 14px; spacing: 8px;
+                        padding: 12px; spacing: 8px;
                         HorizontalLayout {
                             spacing: 10px;
                             Text { text: "受管本地备份：" + root.backup-count + " 个"; color: Theme.ink; vertical-alignment: center; }
@@ -54,10 +52,12 @@ export component MaintenancePage inherits GlassBackdrop {
                         }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 14px; spacing: 8px;
-                        Text { text: "当前主密码"; font-size: 12.5px; color: Theme.text; }
+                        padding: 12px; spacing: 8px;
+                        Text { text: "当前主密码"; font-size: 12px; color: Theme.text; }
                         current-master-input := SecretField {
                             text <=> root.current-master;
                             label: "当前主密码";
@@ -70,7 +70,7 @@ export component MaintenancePage inherits GlassBackdrop {
                                 }
                             }
                         }
-                        Text { text: "新主密码（至少 10 个字符）"; font-size: 12.5px; color: Theme.text; }
+                        Text { text: "新主密码（至少 10 个字符）"; font-size: 12px; color: Theme.text; }
                         new-master-input := SecretField {
                             text <=> root.new-master;
                             label: "新主密码";
@@ -80,7 +80,7 @@ export component MaintenancePage inherits GlassBackdrop {
                             accepted => { if (!root.ui-blocked && !root.backups-confirm) { new-confirm-input.focus(); } }
                         }
                         StrengthMeter { hint: root.master-strength-hint(root.new-master); }
-                        Text { text: "确认新主密码"; font-size: 12.5px; color: Theme.text; }
+                        Text { text: "确认新主密码"; font-size: 12px; color: Theme.text; }
                         new-confirm-input := SecretField {
                             text <=> root.new-confirmation;
                             label: "确认新主密码";
@@ -95,11 +95,13 @@ export component MaintenancePage inherits GlassBackdrop {
                         }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 SectionCard {
-                    background: root.backups-confirm ? Theme.danger-glass : Theme.glass-card;
+                    flat: !root.backups-confirm;
+                    background: root.backups-confirm ? Theme.danger-glass : transparent;
                     border-color: root.backups-confirm ? Theme.danger-line : Theme.glass-line;
                     VerticalLayout {
-                        padding: 14px; spacing: 8px;
+                        padding: 12px; spacing: 8px;
                         Text { text: root.backups-confirm ? "确认永久删除这 " + root.backup-count + " 个受管本地备份？需验证上方的当前主密码。" : "清除受管备份后，编辑已有账号时仍会生成自动备份。"; font-size: 12px; wrap: word-wrap; color: root.backups-confirm ? Theme.warning : Theme.muted; }
                         HorizontalLayout {
                             spacing: 8px;
@@ -113,7 +115,7 @@ export component MaintenancePage inherits GlassBackdrop {
         }
         if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
         SectionCard {
-            border-radius: 12px;
+            flat: true;
             HorizontalLayout {
                 padding: 5px; padding-left: 6px; padding-right: 6px;
                 spacing: 10px;

@@ -59,13 +59,12 @@ export component EditorPage inherits GlassBackdrop {
             description: root.edit-is-new ? "填写并加密保存至本地密码库。" : "保存前会自动生成加密备份。";
         }
         editor-view := FormScrollView {
-            vertical-stretch: 1; content-width: self.visible-width;
             VerticalLayout {
-                spacing: 10px;
                 padding-right: editor-view.scrollbar-gutter;
                 SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 14px; spacing: 6px;
+                        padding: 12px; spacing: 6px;
                         Text { text: "登录凭据"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                         Text { text: "名称"; font-size: 12px; color: Theme.text; }
                         edit-name-input := LineEdit { height: Theme.control-height; enabled: !root.ui-blocked; text <=> root.edit-title; placeholder-text: "例如：企业邮箱 / GitHub"; edited => { root.edit-dirty = true; root.activity(); } }
@@ -91,8 +90,8 @@ export component EditorPage inherits GlassBackdrop {
                             }
                         }
                         SectionCard {
-                            specular: false;
-                            background: Theme.glass-card-muted; border-color: Theme.glass-line-subtle; border-radius: 10px; height: 44px;
+                            flat: true;
+                            height: 44px;
                             HorizontalLayout {
                                 padding: 4px; padding-left: 10px; spacing: 10px; alignment: start;
                                 Text { text: "生成选项"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
@@ -110,20 +109,19 @@ export component EditorPage inherits GlassBackdrop {
                         CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：两步验证码、查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 14px; spacing: 6px;
+                        padding: 12px; spacing: 6px;
                         Text { text: "两步验证（2FA / TOTP）"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                         if root.edit-totp-mode == 1: SectionCard {
-                            specular: false;
-                            background: Theme.glass-card-muted;
-                            border-color: Theme.glass-line-subtle;
-                            border-radius: 10px;
+                            flat: true;
                             HorizontalLayout {
                                 padding: 8px; padding-left: 10px; spacing: 8px; alignment: space-between;
                                 Text {
                                     text: "已配置两步验证（" + root.edit-totp-existing-digits + " 位）· 原密钥已加密隐藏";
-                                    color: Theme.ink; font-size: 12.5px;
+                                    color: Theme.ink; font-size: 12px;
                                     vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                                 }
                                 HorizontalLayout {
@@ -153,7 +151,7 @@ export component EditorPage inherits GlassBackdrop {
                                 padding: 8px; padding-left: 10px; spacing: 8px; alignment: space-between;
                                 Text {
                                     text: "保存账号后将移除此账号的两步验证配置";
-                                    color: Theme.danger; font-size: 12.5px;
+                                    color: Theme.danger; font-size: 12px;
                                     vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                                 }
                                 Button {
@@ -233,10 +231,7 @@ export component EditorPage inherits GlassBackdrop {
                                 color: Theme.danger; font-size: 12px; wrap: word-wrap;
                             }
                             if root.edit-totp-error == "" && root.edit-totp-preview != "": SectionCard {
-                                specular: false;
-                                background: Theme.glass-card-muted;
-                                border-color: Theme.glass-line-subtle;
-                                border-radius: 10px;
+                                flat: true;
                                 VerticalLayout {
                                     padding: 8px; padding-left: 10px; padding-right: 10px; spacing: 5px;
                                     HorizontalLayout {
@@ -276,9 +271,11 @@ export component EditorPage inherits GlassBackdrop {
                         }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 14px; spacing: 6px;
+                        padding: 12px; spacing: 6px;
                         Text { text: "分类与备注"; color: Theme.ink; font-weight: 600; font-size: 15px; }
                         HorizontalLayout {
                             spacing: 12px;
@@ -336,7 +333,7 @@ export component EditorPage inherits GlassBackdrop {
         }
         if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
         SectionCard {
-            border-radius: 12px;
+            flat: true;
             HorizontalLayout {
                 padding: 5px; padding-left: 6px; padding-right: 6px;
                 spacing: 8px;

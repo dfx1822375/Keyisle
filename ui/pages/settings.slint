@@ -88,7 +88,7 @@ export component SettingsPage inherits GlassBackdrop {
             description: "调整 Keyisle 在此电脑上的使用方式。";
         }
         SectionCard {
-            specular: false;
+            flat: true;
             background: Theme.glass-track; border-color: Theme.glass-line; height: 42px; border-radius: 11px;
             HorizontalLayout {
                 padding: 4px; spacing: 4px;
@@ -101,16 +101,16 @@ export component SettingsPage inherits GlassBackdrop {
             }
         }
         settings-view := FormScrollView {
-            vertical-stretch: 1; content-width: self.visible-width;
             changed content-y => {
                 if (abs(root.scroll-offset - root.jump-offset) >= 1px) { root.jumped-section = -1; }
             }
             VerticalLayout {
-                spacing: 9px;
                 padding-right: settings-view.scrollbar-gutter;
                 appearance-panel := SectionCard {
+                    flat: true;
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
+                        Text { text: "外观与配色"; font-size: 14px; font-weight: 600; color: Theme.ink; }
                         HorizontalLayout {
                             spacing: 12px;
                             VerticalLayout {
@@ -123,7 +123,7 @@ export component SettingsPage inherits GlassBackdrop {
                                 Text { text: "外观配色"; font-size: 13px; color: Theme.ink; }
                                 if root.wide-palette: Text {
                                     height: Theme.control-height; text: "当前：" + root.palettes[root.theme-choice];
-                                    color: Theme.muted; font-size: 12px; vertical-alignment: center;
+                                    color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center;
                                 }
                                 if !root.wide-palette: GlassComboBox { height: Theme.control-height; model: root.palettes; label: "外观配色"; current-index <=> root.theme-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
                             }
@@ -219,9 +219,11 @@ export component SettingsPage inherits GlassBackdrop {
                         }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 shortcut-panel := SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 12px; spacing: 7px;
+                        padding: 12px; spacing: 8px;
                         Text { text: "快捷填充"; font-size: 14px; font-weight: 600; color: Theme.ink; }
                         HorizontalLayout {
                             spacing: 8px;
@@ -231,9 +233,12 @@ export component SettingsPage inherits GlassBackdrop {
                         Text { text: "直接按组合键录入，Esc 取消。已占用的组合可录入，保存时检测冲突。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 security-panel := SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 12px; spacing: 7px;
+                        padding: 12px; spacing: 8px;
+                        Text { text: "安全"; font-size: 14px; font-weight: 600; color: Theme.ink; }
                         HorizontalLayout {
                             spacing: 12px;
                             VerticalLayout {
@@ -255,10 +260,12 @@ export component SettingsPage inherits GlassBackdrop {
                         Text { text: "保持登录会使用当前 Windows 用户的 DPAPI 加密缓存解锁密钥；手动锁定、空闲锁库或修改主密码时会自动清除缓存。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 backup-panel := SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 12px; spacing: 7px;
-                        Text { text: "默认备份目录"; font-size: 14px; font-weight: 600; color: Theme.ink; }
+                        padding: 12px; spacing: 8px;
+                        Text { text: "备份与维护"; font-size: 14px; font-weight: 600; color: Theme.ink; }
                         HorizontalLayout {
                             spacing: 8px;
                             LineEdit {
@@ -275,7 +282,9 @@ export component SettingsPage inherits GlassBackdrop {
                         Text { text: "加密备份和恢复对话框从这里打开。保存或恢复时可选择其他位置。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 SectionCard {
+                    flat: true;
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
                         Text { text: "密码库维护"; font-size: 14px; font-weight: 600; color: Theme.ink; }
@@ -289,9 +298,11 @@ export component SettingsPage inherits GlassBackdrop {
                         }
                     }
                 }
+                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
                 startup-panel := SectionCard {
+                    flat: true;
                     VerticalLayout {
-                        padding: 12px; spacing: 7px;
+                        padding: 12px; spacing: 8px;
                         Text { text: "启动与更新"; font-size: 14px; font-weight: 600; color: Theme.ink; }
                         HorizontalLayout {
                             spacing: 16px;
@@ -341,7 +352,7 @@ export component SettingsPage inherits GlassBackdrop {
         }
         if root.status != "": StatusBanner { text: root.status; success: root.status-success; }
         SectionCard {
-            border-radius: 12px;
+            flat: true;
             HorizontalLayout {
                 padding: 5px; padding-left: 6px; padding-right: 6px;
                 spacing: 10px;
