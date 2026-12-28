@@ -6,14 +6,11 @@ export component AccountsPage inherits GlassBackdrop {
     in property <bool> has-wallpaper;
     in property <float> wallpaper-control-fill;
     in property <float> wallpaper-text-fill;
-    in property <float> wallpaper-card-fill;
     in property <float> wallpaper-selected-fill;
     in property <float> quick-fill-wallpaper-selected;
     in property <float> quick-fill-wallpaper-input;
     in property <color> wallpaper-caption-fill;
     in property <color> glass-caption-fill;
-    in property <color> glass-dock-fill;
-    in property <color> glass-dock-line;
     in property <color> list-label-color;
     in property <image> no-icon;
 
@@ -161,7 +158,6 @@ export component AccountsPage inherits GlassBackdrop {
                 y: (parent.height - self.height) / 2;
                 text: "本地加密库";
                 text-color: root.list-label-color;
-                background: root.glass-caption-fill;
             }
             Rectangle { horizontal-stretch: 1; }
             if root.update-available: Button { fill-alpha: root.wallpaper-control-fill;
@@ -175,139 +171,125 @@ export component AccountsPage inherits GlassBackdrop {
                 clicked => { root.open-about(); }
             }
         }
-        SectionCard {
-            property <length> pad: root.compact ? 0px : 6px;
-            specular: !root.compact;
-            background: root.compact ? transparent : root.glass-dock-fill;
-            border-width: root.compact ? 0px : 1px;
-            border-color: root.glass-dock-line;
-            border-radius: 13px;
-            height: root.compact ? 38px : (root.wide-list ? Theme.control-height : Theme.control-height * 2 + 8px) + self.pad * 2;
-            Rectangle {
-                property <length> add-w: root.compact ? 0px : 108px;
-                property <length> filter-w: root.compact ? 0px : root.wide-list ? min(248px, self.width * 0.34) : self.width;
-                x: parent.pad; y: parent.pad;
-                width: parent.width - parent.pad * 2;
-                height: parent.height - parent.pad * 2;
-                search := SearchField {
-                    fill-alpha: root.compact
-                        ? (root.has-wallpaper ? root.quick-fill-wallpaper-input : Theme.dark ? 0.42 : 0.62)
-                        : root.wallpaper-control-fill;
-                    glass: true;
-                    x: 0px; y: 0px;
-                    width: root.compact ? parent.width : root.wide-list ? parent.width - parent.filter-w - parent.add-w - 16px : parent.width - parent.add-w - 8px;
-                    height: root.compact ? 38px : Theme.control-height;
-                    label: "搜索账号";
-                    text <=> root.query;
-                    placeholder-text: "搜索账号 · 支持拼音和简拼";
-                    enabled: !root.busy && !root.ui-blocked && !root.delete-confirm;
-                    key-pressed(event) => {
-                        if (event.text == Key.F2 && !root.compact && !root.ui-blocked && !root.account-batch) { root.edit-entry(); return accept; }
-                        if ((event.text == Key.F10 && event.modifiers.shift) || event.text == Key.Menu) {
-                            if (root.selected >= 0 && !root.ui-blocked) { root.scroll-selected(); root.request-context(root.list-left + 12, root.list-top + root.selected * (root.row-stride / 1px) + root.list-scroll + 20); }
-                            return accept;
-                        }
-                        if (event.text == Key.DownArrow) {
-                            root.selected = min(root.selected + 1, root.entries.length - 1); root.scroll-selected();
-                            return accept;
-                        }
-                        if (event.text == Key.UpArrow) {
-                            root.selected = max(root.selected - 1, 0); root.scroll-selected();
-                            return accept;
-                        }
-                        if (event.text == Key.Return) {
-                            root.allow-accepted-fill = false;
-                            if (search.composing) { return reject; }
-                            if (event.repeat) { return accept; }
-                            if (event.modifiers.alt && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.meta) {
-                                if (!root.compact && !root.account-batch) { root.view-entry(); return accept; }
-                                if (root.compact && root.can-fill && !root.busy && !root.ui-blocked) {
-                                    root.fill(root.alt-fills-password ? FillAction.password : FillAction.totp);
-                                }
-                                return accept;
+        Rectangle {
+            height: root.compact ? 38px : root.wide-list ? Theme.control-height : Theme.control-height * 2 + 8px;
+            property <length> add-w: root.compact ? 0px : 108px;
+            property <length> filter-w: root.compact ? 0px : root.wide-list ? min(248px, self.width * 0.34) : self.width;
+            search := SearchField {
+                fill-alpha: root.compact
+                    ? (root.has-wallpaper ? root.quick-fill-wallpaper-input : Theme.dark ? 0.42 : 0.62)
+                    : root.wallpaper-control-fill;
+                glass: true;
+                x: 0px; y: 0px;
+                width: root.compact ? parent.width : root.wide-list ? parent.width - parent.filter-w - parent.add-w - 16px : parent.width - parent.add-w - 8px;
+                height: root.compact ? 38px : Theme.control-height;
+                label: "搜索账号";
+                text <=> root.query;
+                placeholder-text: "搜索账号 · 支持拼音和简拼";
+                enabled: !root.busy && !root.ui-blocked && !root.delete-confirm;
+                key-pressed(event) => {
+                    if (event.text == Key.F2 && !root.compact && !root.ui-blocked && !root.account-batch) { root.edit-entry(); return accept; }
+                    if ((event.text == Key.F10 && event.modifiers.shift) || event.text == Key.Menu) {
+                        if (root.selected >= 0 && !root.ui-blocked) { root.scroll-selected(); root.request-context(root.list-left + 12, root.list-top + root.selected * (root.row-stride / 1px) + root.list-scroll + 20); }
+                        return accept;
+                    }
+                    if (event.text == Key.DownArrow) {
+                        root.selected = min(root.selected + 1, root.entries.length - 1); root.scroll-selected();
+                        return accept;
+                    }
+                    if (event.text == Key.UpArrow) {
+                        root.selected = max(root.selected - 1, 0); root.scroll-selected();
+                        return accept;
+                    }
+                    if (event.text == Key.Return) {
+                        root.allow-accepted-fill = false;
+                        if (search.composing) { return reject; }
+                        if (event.repeat) { return accept; }
+                        if (event.modifiers.alt && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.meta) {
+                            if (!root.compact && !root.account-batch) { root.view-entry(); return accept; }
+                            if (root.compact && root.can-fill && !root.busy && !root.ui-blocked) {
+                                root.fill(root.alt-fills-password ? FillAction.password : FillAction.totp);
                             }
-                            if (event.modifiers.alt || event.modifiers.meta || (event.modifiers.control && event.modifiers.shift)) {
-                                return accept;
-                            }
-                            root.next-action = event.modifiers.control ? FillAction.username : event.modifiers.shift ? FillAction.both
-                                : root.selected-default-totp ? FillAction.totp : FillAction.password;
-                            root.allow-accepted-fill = true;
+                            return accept;
                         }
-                        return reject;
-                    }
-                    edited => { root.allow-accepted-fill = false; root.search-changed(); }
-                    accepted => {
-                        if (root.allow-accepted-fill && !search.composing && root.can-fill && !root.busy && !root.ui-blocked) {
-                            root.allow-accepted-fill = false;
-                            root.fill(root.next-action);
-                        } else {
-                            root.allow-accepted-fill = false;
+                        if (event.modifiers.alt || event.modifiers.meta || (event.modifiers.control && event.modifiers.shift)) {
+                            return accept;
                         }
+                        root.next-action = event.modifiers.control ? FillAction.username : event.modifiers.shift ? FillAction.both
+                            : root.selected-default-totp ? FillAction.totp : FillAction.password;
+                        root.allow-accepted-fill = true;
                     }
+                    return reject;
                 }
-                if !root.compact: Rectangle {
-                    height: Theme.control-height;
-                    x: root.wide-list ? parent.width - parent.add-w - parent.filter-w - 8px : 0px;
-                    y: root.wide-list ? 0px : Theme.control-height + 8px;
-                    width: parent.filter-w;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        FilterComboBox {
-                            fill-alpha: root.wallpaper-control-fill;
-                            glass: true;
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            height: Theme.control-height;
-                            model: root.categories;
-                            current-index <=> root.category-index;
-                            label: "分类筛选";
-                            enabled: !root.busy && !root.ui-blocked && !root.delete-confirm;
-                            selected(value) => { root.category = self.current-index == 0 ? "" : value; root.search-changed(); }
-                        }
-                        FilterComboBox {
-                            fill-alpha: root.wallpaper-control-fill;
-                            glass: true;
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            height: Theme.control-height;
-                            model: root.tags;
-                            current-index <=> root.tag-index;
-                            label: "标签筛选";
-                            enabled: !root.busy && !root.ui-blocked && !root.delete-confirm;
-                            selected(value) => { root.tag = self.current-index == 0 ? "" : value; root.search-changed(); }
-                        }
+                edited => { root.allow-accepted-fill = false; root.search-changed(); }
+                accepted => {
+                    if (root.allow-accepted-fill && !search.composing && root.can-fill && !root.busy && !root.ui-blocked) {
+                        root.allow-accepted-fill = false;
+                        root.fill(root.next-action);
+                    } else {
+                        root.allow-accepted-fill = false;
                     }
                 }
-                if !root.compact: Button {
-                    fill-alpha: root.wallpaper-control-fill;
-                    x: parent.width - parent.add-w; y: 0px;
-                    width: parent.add-w; height: Theme.control-height;
-                    icon: @image-url("../../assets/icons/plus.svg");
-                    text: "新增账号";
-                    label-padding: 10px;
-                    primary: true;
-                    enabled: !root.account-batch && !root.delete-confirm && !root.ui-blocked;
-                    clicked => { root.new-entry(); }
+            }
+            if !root.compact: Rectangle {
+                height: Theme.control-height;
+                x: root.wide-list ? parent.width - parent.add-w - parent.filter-w - 8px : 0px;
+                y: root.wide-list ? 0px : Theme.control-height + 8px;
+                width: parent.filter-w;
+                HorizontalLayout {
+                    spacing: 8px;
+                    FilterComboBox {
+                        fill-alpha: root.wallpaper-control-fill;
+                        glass: true;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        height: Theme.control-height;
+                        model: root.categories;
+                        current-index <=> root.category-index;
+                        label: "分类筛选";
+                        enabled: !root.busy && !root.ui-blocked && !root.delete-confirm;
+                        selected(value) => { root.category = self.current-index == 0 ? "" : value; root.search-changed(); }
+                    }
+                    FilterComboBox {
+                        fill-alpha: root.wallpaper-control-fill;
+                        glass: true;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        height: Theme.control-height;
+                        model: root.tags;
+                        current-index <=> root.tag-index;
+                        label: "标签筛选";
+                        enabled: !root.busy && !root.ui-blocked && !root.delete-confirm;
+                        selected(value) => { root.tag = self.current-index == 0 ? "" : value; root.search-changed(); }
+                    }
                 }
+            }
+            if !root.compact: Button {
+                fill-alpha: root.wallpaper-control-fill;
+                x: parent.width - parent.add-w; y: 0px;
+                width: parent.add-w; height: Theme.control-height;
+                icon: @image-url("../../assets/icons/plus.svg");
+                text: "新增账号";
+                label-padding: 10px;
+                primary: true;
+                enabled: !root.account-batch && !root.delete-confirm && !root.ui-blocked;
+                clicked => { root.new-entry(); }
             }
         }
         SectionCard {
             property <length> inset: root.compact ? 0px : 6px;
             property <length> header-h: root.compact ? 0px : 34px;
-            specular: !root.compact;
-            background: root.compact ? (root.has-wallpaper ? Theme.surface.with-alpha(0.32) : transparent) : root.has-wallpaper ? Theme.surface.with-alpha(1 - root.wallpaper-amount) : Theme.glass-card;
-            border-width: root.compact ? 0px : 1px;
-            border-color: root.has-wallpaper ? Theme.glass-line : Theme.glass-line;
+            property <length> dock-h: root.compact ? 0px : 48px;
+            flat: root.compact;
+            specular: false;
+            background: root.compact ? (root.has-wallpaper ? Theme.surface.with-alpha(0.32) : transparent) : Theme.reading-fill;
             vertical-stretch: root.compact ? 0 : 1;
             min-height: root.compact ? root.popup-results-height : 0px;
             max-height: root.compact ? root.popup-results-height : 32767px;
             if !root.compact: Rectangle {
                 x: 1px; y: 1px; width: parent.width - 2px; height: parent.header-h;
-                border-top-left-radius: 13px;
-                border-top-right-radius: 13px;
-                background: root.has-wallpaper ? Theme.surface.with-alpha(root.wallpaper-card-fill * 0.85) : Theme.glass-card-muted;
                 HorizontalLayout {
-                    padding-left: 14px; padding-right: 12px; spacing: 8px;
+                    padding-left: 16px; padding-right: results.content-height > results.visible-height ? 33px : 17px; spacing: 8px;
                     Text {
                         text: root.entries.length + " 个账号";
                         color: root.list-label-color; font-size: 12px;
@@ -329,7 +311,7 @@ export component AccountsPage inherits GlassBackdrop {
                         width: 144px;
                         Text {
                             x: 0px; width: parent.width; height: parent.height;
-                            text: "分类 · 标签"; color: root.list-label-color; font-size: 12px;
+                            text: "分类 · 标签"; horizontal-alignment: right; color: root.list-label-color; font-size: 12px;
                             vertical-alignment: center;
                         }
                     }
@@ -342,7 +324,7 @@ export component AccountsPage inherits GlassBackdrop {
             }
             results := ScrollView {
                 x: parent.inset; y: parent.header-h + parent.inset;
-                width: parent.width - 2 * parent.inset; height: parent.height - parent.header-h - 2 * parent.inset;
+                width: parent.width - 2 * parent.inset; height: parent.height - parent.header-h - parent.dock-h - 2 * parent.inset;
                 content-width: self.visible-width;
                 content-height: max(self.visible-height, root.entries.length * root.row-stride);
                 TouchArea {
@@ -422,27 +404,13 @@ export component AccountsPage inherits GlassBackdrop {
                                     horizontal-alignment: right; vertical-alignment: center;
                                 }
                             }
-                            if root.wide-list && entry.detail != "": Rectangle {
+                            if root.wide-list && entry.detail != "": StyledText {
                                 x: parent.width - 148px; width: 136px;
-                                height: parent.height;
-                                property <bool> marked: parent.marked;
-                                Rectangle {
-                                    x: 0px;
-                                    width: min(row-detail.preferred-width + 14px, parent.width);
-                                    height: 22px; y: (parent.height - self.height) / 2;
-                                    border-radius: 11px;
-                                    background: root.has-wallpaper
-                                        ? (parent.marked ? Theme.surface : Theme.surface-muted).with-alpha(root.wallpaper-control-fill)
-                                        : (parent.marked ? Theme.surface.with-alpha(Theme.dark ? 0.22 : 0.78) : Theme.glass-card-muted);
-                                    accessible-role: none;
-                                }
-                                row-detail := StyledText {
-                                    x: 7px; width: parent.width - 14px;
-                                    y: (parent.height - self.preferred-height) / 2;
-                                    height: self.preferred-height;
-                                    accessible-role: text; accessible-label: entry.detail;
-                                    text: entry.detail-rich; default-color: root.has-wallpaper ? Theme.ink : Theme.muted; default-font-size: 12px; max-lines: 1;
-                                }
+                                y: (parent.height - self.preferred-height) / 2;
+                                height: self.preferred-height;
+                                accessible-role: text; accessible-label: entry.detail;
+                                text: entry.detail-rich; default-color: Theme.muted;
+                                default-font-size: 12px; max-lines: 1; horizontal-alignment: right;
                             }
                             row-touch := TouchArea {
                                 enabled: !root.busy && !root.ui-blocked && !root.account-batch && !root.delete-confirm;
@@ -478,7 +446,7 @@ export component AccountsPage inherits GlassBackdrop {
             }
             if !root.compact && root.entries.length == 0: ListEmpty {
                 x: 0px; y: parent.header-h;
-                width: parent.width; height: parent.height - parent.header-h;
+                width: parent.width; height: parent.height - parent.header-h - parent.dock-h;
                 icon: @image-url("../../assets/icons/search.svg");
                 title: root.has-filters ? "没有匹配的账号" : "暂无账号";
                 description: root.has-filters ? "试试其他关键词，或清除当前筛选。" : "新增第一条账号，或从 Chrome、Edge、Bitwarden、KeePass 批量导入。";
@@ -492,6 +460,49 @@ export component AccountsPage inherits GlassBackdrop {
                 backing: root.wallpaper-caption-fill;
                 activated => { if (root.has-filters) { root.clear-filters(); } else { root.new-entry(); } }
                 secondary-activated => { root.choose-csv(); }
+            }
+            if !root.compact: Rectangle {
+                x: 1px; y: parent.height - self.height - 1px;
+                width: parent.width - 2px; height: parent.dock-h;
+                border-bottom-left-radius: 11px; border-bottom-right-radius: 11px;
+                background: root.delete-confirm ? Theme.danger-glass : Theme.glass-card-muted;
+                Rectangle { height: 1px; background: root.delete-confirm ? Theme.danger-line : Theme.reading-line; }
+                if root.delete-confirm || root.account-batch: HorizontalLayout {
+                    padding: 6px; spacing: 8px;
+                    if root.delete-confirm: Button { fill-alpha: root.wallpaper-text-fill;
+                        text: "取消删除";
+                        init => { self.focus(); }
+                        clicked => { root.cancel-delete(); }
+                    }
+                    if root.account-batch && !root.delete-confirm: Button { fill-alpha: root.wallpaper-text-fill; text: "退出批量选择"; enabled: !root.ui-blocked; clicked => { root.toggle-account-batch(); root.focus-search(); } }
+                    if root.account-batch: ListCaption { y: (parent.height - self.height) / 2; text: "已选 " + root.account-checked + " 个账号"; text-color: root.list-label-color; background: root.glass-caption-fill; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { fill-alpha: root.wallpaper-control-fill;
+                        icon: @image-url("../../assets/icons/trash.svg");
+                        danger: true;
+                        primary: root.delete-confirm;
+                        text: root.delete-confirm ? "确认删除" : "删除所选账号";
+                        enabled: !root.ui-blocked && (root.delete-confirm || root.account-checked > 0);
+                        clicked => { root.delete-entry(); }
+                    }
+                }
+                if !root.account-batch && !root.delete-confirm: HorizontalLayout {
+                    padding: 6px; spacing: 6px;
+                    Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/settings.svg"); subtle: true; text: "设置"; enabled: !root.ui-blocked; clicked => { root.open-settings(); } }
+                    Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/archive.svg"); subtle: true; text: "备份管理"; enabled: !root.ui-blocked; clicked => { root.open-backups(); } }
+                    Rectangle { width: 1px; height: 18px; y: (parent.height - self.height) / 2; background: Theme.glass-line-subtle; accessible-role: none; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/eye.svg"); selected: root.selected >= 0 && !root.ui-blocked; text: "查看详情"; enabled: root.selected >= 0 && !root.ui-blocked && !root.delete-confirm; clicked => { root.view-entry(); } }
+                    Button { fill-alpha: root.wallpaper-control-fill; text: "批量选择"; enabled: root.entries.length > 0 && !root.ui-blocked; clicked => { root.toggle-account-batch(); root.focus-search(); } }
+                    Rectangle { width: 1px; height: 18px; y: (parent.height - self.height) / 2; background: Theme.glass-line-subtle; accessible-role: none; }
+                    Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/lock.svg"); text: "锁定"; clicked => { root.lock-vault(); } }
+                    more-button := Button { fill-alpha: root.wallpaper-control-fill;
+                        icon: @image-url("../../assets/icons/more.svg"); subtle: true; text: "更多"; enabled: !root.ui-blocked;
+                        clicked => {
+                            root.toggle-app-menu(self.absolute-position.x + self.width, self.absolute-position.y);
+                        }
+                    }
+                }
             }
         }
         if root.compact && root.status == "": Rectangle {
@@ -527,58 +538,8 @@ export component AccountsPage inherits GlassBackdrop {
         }
         if root.status != "" && (root.compact || !root.status-success): StatusBanner { text: root.status; success: root.status-success; compact: root.compact; }
         if root.compact && root.status != "": Rectangle { vertical-stretch: 1; min-height: 0px; }
-        if root.delete-confirm || root.account-batch: SectionCard {
-            background: root.delete-confirm && !root.has-wallpaper ? Theme.danger-glass : root.glass-dock-fill;
-            border-color: root.delete-confirm ? Theme.danger-line : root.glass-dock-line;
-            border-radius: 12px;
-            HorizontalLayout {
-                padding: 5px; padding-left: 6px; padding-right: 6px; spacing: 8px;
-                if root.delete-confirm: Button { fill-alpha: root.wallpaper-text-fill;
-                    text: "取消删除";
-                    init => { self.focus(); }
-                    clicked => { root.cancel-delete(); }
-                }
-                if root.account-batch && !root.delete-confirm: Button { fill-alpha: root.wallpaper-text-fill; text: "退出批量选择"; enabled: !root.ui-blocked; clicked => { root.toggle-account-batch(); root.focus-search(); } }
-                if root.account-batch: ListCaption { y: (parent.height - self.height) / 2; text: "已选 " + root.account-checked + " 个账号"; text-color: root.list-label-color; background: root.glass-caption-fill; }
-                Rectangle { horizontal-stretch: 1; }
-                Button { fill-alpha: root.wallpaper-control-fill;
-                    icon: @image-url("../../assets/icons/trash.svg");
-                    danger: true;
-                    primary: root.delete-confirm;
-                    text: root.delete-confirm ? "确认删除" : "删除所选账号";
-                    enabled: !root.ui-blocked && (root.delete-confirm || root.account-checked > 0);
-                    clicked => { root.delete-entry(); }
-                }
-            }
-        }
-        if !root.compact && !root.account-batch && !root.delete-confirm: SectionCard {
-            background: root.glass-dock-fill;
-            border-color: root.glass-dock-line;
-            border-radius: 13px;
-            HorizontalLayout {
-                padding: 5px; padding-left: 6px; padding-right: 6px; spacing: 6px;
-                Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/settings.svg"); subtle: true; text: "设置"; enabled: !root.ui-blocked; clicked => { root.open-settings(); } }
-                Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/archive.svg"); subtle: true; text: "备份管理"; enabled: !root.ui-blocked; clicked => { root.open-backups(); } }
-                Rectangle { width: 1px; height: 18px; y: (parent.height - self.height) / 2; background: Theme.glass-line-subtle; accessible-role: none; }
-                Rectangle { horizontal-stretch: 1; }
-                Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/eye.svg"); selected: root.selected >= 0 && !root.ui-blocked; text: "查看详情"; enabled: root.selected >= 0 && !root.ui-blocked && !root.delete-confirm; clicked => { root.view-entry(); } }
-                Button { fill-alpha: root.wallpaper-control-fill; text: "批量选择"; enabled: root.entries.length > 0 && !root.ui-blocked; clicked => { root.toggle-account-batch(); root.focus-search(); } }
-                Rectangle { width: 1px; height: 18px; y: (parent.height - self.height) / 2; background: Theme.glass-line-subtle; accessible-role: none; }
-                Button { fill-alpha: root.wallpaper-control-fill; icon: @image-url("../../assets/icons/lock.svg"); text: "锁定"; clicked => { root.lock-vault(); } }
-                more-button := Button { fill-alpha: root.wallpaper-control-fill;
-                    icon: @image-url("../../assets/icons/more.svg"); subtle: true; text: "更多"; enabled: !root.ui-blocked;
-                    clicked => {
-                        root.toggle-app-menu(self.absolute-position.x + self.width, self.absolute-position.y);
-                    }
-                }
-            }
-        }
         if !root.compact: Rectangle {
             height: 24px;
-            border-radius: 8px;
-            background: root.has-wallpaper ? root.wallpaper-caption-fill : Theme.glass-card-muted;
-            border-width: root.has-wallpaper ? 0px : 1px;
-            border-color: Theme.glass-line-subtle;
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
