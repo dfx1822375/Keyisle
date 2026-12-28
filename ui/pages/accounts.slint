@@ -333,7 +333,7 @@ export component AccountsPage inherits GlassBackdrop {
                     moved => { if (!root.compact && self.pressed && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) { root.drag-window(); } }
                     pointer-event(event) => { if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) { root.request-context((self.absolute-position.x + self.mouse-x) / 1px, (self.absolute-position.y + self.mouse-y) / 1px); } }
                     VerticalLayout {
-                        y: 0px;
+                        x: 0px; y: 0px;
                         width: parent.width - (results.content-height > results.visible-height ? 16px : 0px);
                         height: root.entries.length > 0 ? root.entries.length * root.row-stride - (root.row-stride - root.row-height) : root.compact ? 52px : 0px;
                         spacing: root.row-stride - root.row-height;
@@ -387,7 +387,7 @@ export component AccountsPage inherits GlassBackdrop {
                                     spacing: 2px;
                                     if root.query == "": Text { accessible-label: accessible-title; text: entry.title; color: Theme.ink; font-size: 14px; min-width: 0px; overflow: elide; }
                                     if root.query != "": StyledText { accessible-role: text; accessible-label: accessible-title; text: entry.title-rich; default-color: Theme.ink; default-font-size: 14px; min-width: 0px; max-lines: 1; }
-                                    if (root.compact ? entry.hint : entry.username) != "": StyledText { accessible-role: text; accessible-label: root.compact ? entry.hint : entry.username; text: root.compact ? entry.hint-rich : entry.user-rich; default-color: root.has-wallpaper || root.compact ? Theme.text : Theme.text; default-font-size: 12px; min-width: 0px; max-lines: 1; }
+                                    if (root.compact ? entry.hint : entry.username) != "": StyledText { accessible-role: text; accessible-label: root.compact ? entry.hint : entry.username; text: root.compact ? entry.hint-rich : entry.user-rich; default-color: Theme.text; default-font-size: 12px; min-width: 0px; max-lines: 1; }
                                     if !root.compact && !root.wide-list && entry.detail != "": StyledText { accessible-role: text; accessible-label: entry.detail; text: entry.detail-rich; default-color: root.has-wallpaper ? Theme.ink : Theme.muted; default-font-size: 12px; min-width: 0px; max-lines: 1; }
                                 }
                                 if entry.sensitive: SensitiveBadge { y: (parent.height - self.height) / 2; }
@@ -397,7 +397,7 @@ export component AccountsPage inherits GlassBackdrop {
                                 if root.compact && index == root.selected && entry.has-totp && root.quick-totp-period > 0: Text {
                                     width: 52px;
                                     accessible-role: text;
-                                    accessible-label: "两步验证剩余 " + root.quick-totp-remaining + " 秒";
+                                    accessible-label: "两步验证码剩余 " + root.quick-totp-remaining + " 秒";
                                     text: root.quick-totp-remaining <= 1 ? "即将刷新" : root.quick-totp-remaining + "s";
                                     font-family: root.quick-totp-remaining <= 1 ? "Microsoft YaHei UI" : "Consolas";
                                     color: root.countdown-color; font-size: 12px;
@@ -466,7 +466,7 @@ export component AccountsPage inherits GlassBackdrop {
                 width: parent.width - 2px; height: parent.dock-h;
                 border-bottom-left-radius: 11px; border-bottom-right-radius: 11px;
                 background: root.delete-confirm ? Theme.danger-glass : Theme.glass-card-muted;
-                Rectangle { height: 1px; background: root.delete-confirm ? Theme.danger-line : Theme.reading-line; }
+                Rectangle { y: 0px; height: 1px; background: root.delete-confirm ? Theme.danger-line : Theme.reading-line; }
                 if root.delete-confirm || root.account-batch: HorizontalLayout {
                     padding: 6px; spacing: 8px;
                     if root.delete-confirm: Button { fill-alpha: root.wallpaper-text-fill;
@@ -507,17 +507,16 @@ export component AccountsPage inherits GlassBackdrop {
         }
         if root.compact && root.status == "": Rectangle {
             vertical-stretch: 1; min-height: 30px;
-            Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
+            Rectangle { y: 0px; height: 1px; background: Theme.reading-line; accessible-role: none; }
             if root.quick-totp-period > 0: Rectangle {
-                height: 2px;
+                x: 0px; y: 0px; height: 2px;
                 width: parent.width * clamp(root.quick-totp-remaining / max(1, root.quick-totp-period), 0, 1);
                 background: root.countdown-color;
                 accessible-role: none;
             }
             HorizontalLayout {
                 height: 30px; y: (parent.height - self.height) / 2;
-                spacing: root.selected-has-totp && root.selected-has-password ? 5px : 10px;
-                alignment: start;
+                spacing: root.selected-has-totp && root.selected-has-password ? 8px : 16px;
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Enter"; action: root.selected-default-totp ? "填验证码" : "填密码"; action-color: Theme.brand; primary: true; }
                 KeyHint { y: (parent.height - self.height) / 2; keys: "Ctrl+Enter"; action: "用户名"; action-color: root.list-label-color; }
                 KeyHint { y: (parent.height - self.height) / 2; opacity: root.selected-has-totp && !root.selected-has-password ? 0.42 : 1; keys: "Shift+Enter"; action: "连填"; action-color: root.list-label-color; }
