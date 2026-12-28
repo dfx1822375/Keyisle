@@ -146,11 +146,10 @@ function DialogFile([string]$title,[string]$path) {
   Pause 100
  }
  Assert ($null -ne $edit) 'File name edit missing'
- $edit.SetFocus()
- Assert ([VaultTestNative]::GetForegroundWindow() -eq $dialog) 'File dialog lost foreground'
+ Assert ($root.Current.ProcessId -eq $script:process.Id) 'File dialog is not owned by the test instance'
  $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($path)
- Write-Output ('DIALOG FILE: ' + $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value)
- [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+ # Send WM_COMMAND / IDOK only to the verified dialog, even if focus moves.
+ Assert ([VaultTestNative]::PostMessage($dialog,0x111,[IntPtr]1,[IntPtr]::Zero)) 'Cannot confirm file dialog'
  for ($i=0; $i -lt 60; $i++) {
   Pause 100
   if ([VaultTestNative]::FindWindow('#32770',$title) -eq [IntPtr]::Zero) { break }

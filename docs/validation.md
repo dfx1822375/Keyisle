@@ -490,7 +490,9 @@ powershell.exe -NoProfile -STA -File .\scripts\verify-v18.ps1 -ExePath (Resolve-
 powershell.exe -NoProfile -STA -File .\scripts\capture-readme-screenshots.ps1 -ExePath (Resolve-Path .\dist\windows-password-manager.exe)
 ```
 
-每次运行在 `E:\CodexBuild\windows-password-manager\diagnostics\v1.8-e2e` 下创建随机子目录。截图脚本复用完整回归，将七张图片写入同级 `v1.8-ui-screenshots`，不自动替换仓库文件。
+深色复验可在 `verify-v18.ps1` 命令末尾追加 `-Appearance dark`。实机脚本会占用前台并用测试图片替换剪贴板内容。
+
+每次运行在 `E:\CodexBuild\windows-password-manager\diagnostics\v1.8-e2e` 下创建随机子目录。截图脚本复用完整回归，将七张图片写入同级 `v1.8-redesign-screenshots`，不自动替换仓库文件。
 
 ## 2026-12-27 v1.8 界面精修复验
 
@@ -501,3 +503,12 @@ powershell.exe -NoProfile -STA -File .\scripts\capture-readme-screenshots.ps1 -E
 - 验证页显示双行目标且隐藏用户名，三种模式的主按钮边界一致。设置页逐一切换八套色块，窄窗改用下拉框，恢复宽窗核对结果。账号批量选择、恢复确认中的类型与日期、批量隐藏恢复入口、备份复选框 UIA 切换与 Tab、空格、已选数居中均通过。
 - 逐张目检并原样同步主列表、快填、编辑、详情、设置、验证和备份管理七张极光浅色截图。勾号使用 SVG，避免字体缺字。编辑预览码来自公开夹具，快填与遮罩详情只显示时间。演示快捷键为隔离用的 Ctrl+Alt+Shift+F19。
 - 25 份 PowerShell 脚本通过语法解析。本轮复核了历史脚本受影响的断言，未逐套运行旧脚本，未提交真实 Windows 密码或调用 Hello 认证。
+
+## 2026-12-28 v1.8 视觉重构复验
+
+- `bash scripts/test-core.sh` 通过 76 项，`python3 -m unittest scripts/test_package_release.py scripts/test_package_manifests.py` 通过 7 项。`bash scripts/build-windows.sh` 完成 x64 Release LTO 构建，0 警告。版本仍为 1.7.0，数据库 user_version 仍为 2。
+- EXE 共 19,715,072 字节。target、dist、深浅色测试副本和 `E:\CodexBuild\windows-password-manager\windows-password-manager.exe` 的 SHA-256 均为 `92ffe01a183c8e0243ece19f2b929a211a25600280506ccc326bc1abfcd64a49`。
+- 在 Windows 11、150% 缩放下，浅色截图脚本和深色独立回归均通过。每轮使用独立目录、虚构账号、测试启动项与本地二维码夹具。文件对话框确认前先验证进程归属。剪贴板、文件和屏幕识码均通过。640 × 600 逻辑像素下复核了候选滚动、取消、选择、掩码与手改清除。
+- 快填分别检查 0、1、5、6、7 条结果时的窗口尺寸、无用户名纯 2FA 标题与行中心偏差不超过 2 个物理像素、长中英标题边界、目标失效提示与 Esc 收起。深色下对比 10 秒和 9 秒的 UIA 边界，位置和宽度一致。
+- 复验了设置页八套配色及窄窗下拉、敏感验证双行目标和三种主按钮位置、账号与备份批量选择、键盘导航与 UIA 脱敏。未提交真实 Windows 凭据或执行 Hello 认证，未强制切换软件渲染器。
+- 七张浅色截图已逐张目检并与原图逐字节核对。快填滚动条与选中行圆角分离，倒计时线位于快捷键上方。编辑页三个识码按钮均处于静息状态，验证码预览来自公开测试夹具。

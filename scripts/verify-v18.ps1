@@ -1,9 +1,9 @@
-﻿param([Parameter(Mandatory=$true)][string]$ExePath, [switch]$Capture)
+﻿param([Parameter(Mandatory=$true)][string]$ExePath, [switch]$Capture, [ValidateSet('light','dark')][string]$Appearance='light')
 $ErrorActionPreference = 'Stop'
 $root = 'E:\CodexBuild\windows-password-manager\diagnostics'
 $id = [Guid]::NewGuid().ToString('N')
 $DataDir = Join-Path $root "v1.8-e2e\$id"
-$shots = Join-Path $root 'v1.8-ui-screenshots'
+$shots = Join-Path $root 'v1.8-redesign-screenshots'
 $env:PASSWORD_MANAGER_DATA_DIR = $DataDir
 $env:PASSWORD_MANAGER_TEST_RUN_KEY = "Software\PasswordHelperTests\GUI-Readme-$id"
 . (Join-Path $PSScriptRoot 'windows-test-helpers.ps1')
@@ -19,12 +19,18 @@ public class Shot {
 '@
 [Shot]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
 New-Item -ItemType Directory -Path $DataDir | Out-Null
+Copy-Item -LiteralPath $ExePath -Destination $DataDir
+$ExePath=Join-Path $DataDir (Split-Path $ExePath -Leaf)
 if ($Capture) { New-Item -ItemType Directory -Force -Path $shots | Out-Null }
-Set-Content "$DataDir\appearance.txt" light -Encoding Ascii
+Set-Content "$DataDir\appearance.txt" $Appearance -Encoding Ascii
 Set-Content "$DataDir\shortcut.txt" 'Ctrl+Alt+Shift+F19' -Encoding Ascii
+# QR import accepts local disks only, including when the script runs from a WSL share.
 $fixtures = Join-Path $PSScriptRoot '..\tests\fixtures'
-$single = (Resolve-Path "$fixtures\single.png").Path
-$multi = (Resolve-Path "$fixtures\migration.png").Path
+foreach ($file in 'single.png','migration.png','migration-long.png') {
+ Copy-Item -LiteralPath (Join-Path $fixtures $file) -Destination $DataDir
+}
+$single = Join-Path $DataDir 'single.png'
+$multi = Join-Path $DataDir 'migration.png'
 $script:process = $null
 $script:receiver = $null
 
@@ -71,11 +77,33 @@ function NarrowWindow {
  Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,(640*$scale),(600*$scale),0)) 'Resize failed'
  Pause 350
 }
+function TestPopupLayout($popup,$longTitle) {
+ $scale=[Shot]::GetDpiForWindow([IntPtr]$popup.Current.NativeWindowHandle)/96.0
+ $search=(WaitLabel $popup '^搜索账号$').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+ foreach ($case in @(@('nohitsxyz',0),@('北辰令牌',1),@('风铃相册',1),@('five.example',5),@('example.invalid',6),@('',7))) {
+  $search.SetValue($case[0])
+  $null=WaitLabel $popup ('^'+$case[1]+' 个结果$')
+  Pause 250
+  $rect=$popup.Current.BoundingRectangle
+  $rows=[Math]::Min(5,[Math]::Max(1,$case[1]))
+  Assert ([Math]::Abs($rect.Width-600*$scale) -le 2 -and [Math]::Abs($rect.Height-(191+56*$rows)*$scale) -le 2) "Wrong popup bounds for $($case[1]) results"
+  if ($case[0] -eq "风铃相册") {
+   $long=(WaitLabel $popup ('^'+[regex]::Escape($longTitle)+'$')).Current.BoundingRectangle
+   Assert ($long.Width -gt 0 -and $long.Right -lt $rect.Right) 'Long title overflow'
+  }
+  if ($case[0] -eq "北辰令牌") {
+   $row=(WaitLabel $popup '北辰令牌，').Current.BoundingRectangle
+   $title=(WaitLabel $popup '^北辰令牌$').Current.BoundingRectangle
+   Assert ($title.Height -gt 0 -and [Math]::Abs($row.Top+$row.Height/2-$title.Top-$title.Height/2) -le 2) 'Token-only title not centered'
+  }
+ }
+ Write-Output "PASS $Appearance popup 0/1/5/6/7 results, token-only centering"
+}
 function TestCandidates {
  NarrowWindow
  foreach($cancel in @($true,$false)) {
   Button '从图片识码' 0
-  DialogFile '选择两步验证二维码图片' (Resolve-Path "$fixtures\migration-long.png").Path
+  DialogFile '选择两步验证二维码图片' (Join-Path $DataDir 'migration-long.png')
   $null=WaitLabel (Main) '请选择一个验证器（10）'
   if (!$cancel) {
    $first=WaitLabel (Main) 'LongDemo01.*6 位'
@@ -194,21 +222,35 @@ function AddDemo($title,$user,$kind,$category,$tags) {
   SetEdit 5 'https://paper.example.invalid'
   SetEdit 6 '演示工作区'
  }
+ if ($kind -notin @('clipboard','sensitive')) {
+  SetEdit 5 'https://five.example.invalid'
+ }
  if ($kind -eq 'sensitive') {
   (WaitLabel (Main) '^敏感项：').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
  }
  if ($kind -eq 'screen') {
   $image=[Drawing.Bitmap]::new($single)
+  $qr=[Windows.Forms.Form]::new()
   try {
-   $backdrop.BackgroundImageLayout='Center'
-   $backdrop.BackgroundImage=$image
-   $backdrop.Refresh()
+   $qr.FormBorderStyle='None'
+   $qr.StartPosition='Manual'
+   $qr.Location=[Drawing.Point]::new(($backdrop.Right-$image.Width-24),24)
+   $qr.ClientSize=$image.Size
+   $qr.BackgroundImageLayout='Center'
+   $qr.BackgroundImage=$image
+   $qr.TopMost=$true
+   $qr.Show()
+   $qr.Refresh()
    [Windows.Forms.Application]::DoEvents()
+   [VaultTestNative]::SetForegroundWindow($hwnd) | Out-Null
+   Pause 300
+   [Windows.Forms.Application]::DoEvents()
+   Assert ([VaultTestNative]::GetForegroundWindow() -eq $hwnd) 'Test window lost focus before screen QR'
    Button '识别屏幕' 500
    $null=WaitLabel (Main) '^当前验证码预览$'
    Assert ([VaultTestNative]::GetForegroundWindow() -eq $hwnd) 'Capture did not restore window'
    Write-Output 'PASS screen QR and window restoration'
-  } finally {$backdrop.BackgroundImage=$null;$backdrop.Refresh();$image.Dispose()}
+  } finally {$qr.Dispose();$image.Dispose()}
  }
  if ($kind -eq 'clipboard') {
   $image=[Drawing.Bitmap]::new($single)
@@ -233,6 +275,7 @@ function AddDemo($title,$user,$kind,$category,$tags) {
   } else {
    $null=WaitLabel (Main) '^当前验证码预览$'
    Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1062,0)) 'Editor sizing failed'
+   (WaitLabel (Main) '^保存账号$').SetFocus()
    SaveShot (Main) 'account-editor'
    Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1440,1360,0)) 'Editor restore failed'
   }
@@ -247,6 +290,7 @@ try {
  $binary=[Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($ExePath))
  Assert ($binary.Contains('KeyisleReadmeEvents')) 'This build lacks isolated GUI test support'
  $binary=$null
+ Write-Output ("Testing $Appearance " + (Get-FileHash -LiteralPath $ExePath).Hash)
  $backdrop=[Windows.Forms.Form]::new()
  $backdrop.FormBorderStyle='None'
  $backdrop.StartPosition='Manual'
@@ -275,14 +319,17 @@ try {
  Pause 4200
  Assert (!(TextExists '账号已保存。') -and (WaitLabel (Main) '云笺工作台.*已启用两步验证').Current.BoundingRectangle.Y -eq $y) 'List jumped or feedback persisted'
  Write-Output 'PASS transient save feedback without list movement'
+ [VaultTestNative]::SetForegroundWindow($hwnd) | Out-Null
+ Pause 200
  (WaitLabel (Main) '^搜索账号$').SetFocus()
  Assert ([VaultTestNative]::GetForegroundWindow() -eq $hwnd) 'Main lost focus'
  [Windows.Forms.SendKeys]::SendWait('+{F10}')
  Pause 250
  Button '置顶账号'
  AddDemo '星河邮局' 'starlight' 'single' '个人' '邮件,常用'
- AddDemo '北辰令牌' 'orbit.demo' 'migration' '工作' '验证器'
- AddDemo '风铃相册' 'breeze' 'plain' '个人' '照片'
+ AddDemo '北辰令牌' '' 'migration' '工作' '验证器'
+ $longTitle='风铃相册 · Photo Library · 家庭共享空间 · Shared Albums · 年度旅行影集与照片归档 · Travel Archive'
+ AddDemo $longTitle 'breeze' 'plain' '个人' '照片'
  AddDemo '山岚档案馆' 'mist.demo' 'sensitive' '个人' '归档'
  AddDemo '远帆书房' 'sail.demo' 'screen' '学习' '阅读'
  AddDemo '松林画板' 'pine' 'plain' '工作' '设计'
@@ -330,12 +377,26 @@ try {
  $before=(WaitLabel $popup $count).Current.Name
  Pause 1250
  Assert ((WaitLabel $popup $count).Current.Name -ne $before) 'Frozen countdown'
+ if ($Appearance -eq 'dark') {
+  $deadline=[DateTime]::UtcNow.AddSeconds(34)
+  do {
+   $timer=WaitLabel $popup $count
+   if ($timer.Current.Name -match '剩余 10 秒') {break}
+   Pause 140
+  } while ([DateTime]::UtcNow -lt $deadline)
+  Assert ($timer.Current.Name -match '剩余 10 秒') 'Countdown did not reach 10s'
+  $ten=$timer.Current.BoundingRectangle
+  $nine=(WaitLabel $popup '剩余 9 秒').Current.BoundingRectangle
+  Assert ($ten.Width -gt 0 -and $ten -eq $nine) 'Countdown shifted at 10s to 9s'
+  Write-Output 'PASS 10s to 9s countdown bounds'
+ }
  CheckSecrets $popup
  Assert (!((Nodes $popup).Current.Name -match '\d{3,4} ?\d{3,4}')) 'Popup discloses a code'
  $null=WaitLabel $popup '回车默认填验证码'
  Assert (@((Nodes $popup).Current.Name -match '回车默认填验证码').Count -eq 1) 'Multiple defaults'
  $null=WaitLabel $popup '^填入密码$'
  SaveShot $popup 'quick-fill'
+ TestPopupLayout $popup $longTitle
  (WaitLabel $popup '北辰令牌，').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
  Pause 600
  $null=WaitLabel $popup $count
@@ -345,6 +406,10 @@ try {
  Assert (!((Nodes $popup).Current.Name -match '^填入(密码|两步验证码)$')) 'Alt action on password-only account'
  Assert (!((Nodes $popup).Current.Name -match $count)) 'Countdown on password-only account'
  Assert ([VaultTestNative]::GetForegroundWindow() -eq [IntPtr]$popup.Current.NativeWindowHandle) 'Popup lost focus'
+ $receiver.Dispose()
+ $script:receiver=$null
+ $null=WaitLabel $popup '^目标已失效'
+ Assert ([VaultTestNative]::GetForegroundWindow() -eq [IntPtr]$popup.Current.NativeWindowHandle) 'Popup lost focus after target closed'
  [Windows.Forms.SendKeys]::SendWait('{ESC}')
  Pause 450
  $visible=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,$cond) | Where-Object {$_.Current.Name -like '*快速填充*' -and !$_.Current.IsOffscreen}
