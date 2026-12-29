@@ -1,5 +1,24 @@
-import { LineEdit, CheckBox, Slider } from "std-widgets.slint";
-import { Theme, GlassBackdrop, SectionCard, PageHeading, ListCaption, StatusBanner, SegmentedTab, Button, ThemeSwatch, FormScrollView, GlassComboBox } from "../components.slint";
+import { LineEdit, Slider } from "std-widgets.slint";
+import { Theme, ToggleSwitch, GlassBackdrop, SectionCard, PageHeading, ListCaption, StatusBanner, SegmentedTab, Button, ThemeSwatch, FormScrollView, GlassComboBox } from "../components.slint";
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> description;
+    in property <color> description-color: Theme.muted;
+    min-height: 38px; spacing: 16px;
+    VerticalLayout {
+        horizontal-stretch: 1; alignment: center; spacing: 2px;
+        Text { text: root.title; font-size: 13.5px; font-weight: 400; color: Theme.ink; wrap: word-wrap; }
+        Text { text: root.description; font-size: 12px; font-weight: 400; color: root.description-color; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 0; alignment: center;
+        HorizontalLayout {
+            spacing: 8px;
+            @children
+        }
+    }
+}
 
 export component SettingsPage inherits GlassBackdrop {
     in property <int> focus-request;
@@ -110,23 +129,19 @@ export component SettingsPage inherits GlassBackdrop {
                     flat: true;
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
-                        Text { text: "外观与配色"; font-size: 14px; font-weight: 600; color: Theme.ink; }
                         HorizontalLayout {
-                            spacing: 12px;
-                            VerticalLayout {
-                                horizontal-stretch: 1; spacing: 4px;
-                                Text { text: "外观模式"; font-size: 13px; color: Theme.ink; }
-                                appearance-input := GlassComboBox { height: Theme.control-height; model: ["跟随系统 · 默认", "浅色", "深色"]; label: "外观模式"; current-index <=> root.appearance-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
-                            }
-                            VerticalLayout {
-                                horizontal-stretch: 1; spacing: 4px;
-                                Text { text: "外观配色"; font-size: 13px; color: Theme.ink; }
-                                if root.wide-palette: Text {
-                                    height: Theme.control-height; text: "当前：" + root.palettes[root.theme-choice];
-                                    color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center;
-                                }
-                                if !root.wide-palette: GlassComboBox { height: Theme.control-height; model: root.palettes; label: "外观配色"; current-index <=> root.theme-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
-                            }
+                            Text { text: "外观与配色"; font-size: 14px; font-weight: 600; color: Theme.ink; }
+                            Text { text: "当前：" + root.palettes[root.theme-choice]; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+                        SettingRow {
+                            title: "外观模式";
+                            description: "跟随 Windows 深浅模式或手动固定";
+                            appearance-input := GlassComboBox { width: 176px; height: Theme.control-height; model: ["跟随系统 · 默认", "浅色", "深色"]; label: "外观模式"; current-index <=> root.appearance-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
+                        }
+                        if !root.wide-palette: SettingRow {
+                            title: "外观配色";
+                            description: "选择界面主题色";
+                            GlassComboBox { width: 176px; height: Theme.control-height; model: root.palettes; label: "外观配色"; current-index <=> root.theme-choice; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
                         }
                         if root.wide-palette: VerticalLayout {
                             spacing: 6px;
@@ -145,11 +160,11 @@ export component SettingsPage inherits GlassBackdrop {
                                 ThemeSwatch { horizontal-stretch: 1; label: "流金琥珀"; primary-tone: #b45309; secondary-tone: #fb7185; selected: root.theme-choice == 7; enabled: !root.ui-blocked; clicked => { root.theme-choice = 7; root.activity(); } }
                             }
                         }
-                        Rectangle { height: 1px; background: Theme.glass-line-subtle; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text { text: "窗口背景"; font-size: 14px; font-weight: 600; color: Theme.ink; vertical-alignment: center; }
-                            Rectangle { horizontal-stretch: 1; }
+                        Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
+                        Text { text: "窗口背景"; font-size: 14px; font-weight: 600; color: Theme.ink; }
+                        SettingRow {
+                            title: "自定义本地背景图";
+                            description: "使用本地 PNG / JPEG 叠加界面透明度，留空则显示原生磨砂";
                             if root.wallpaper-loading || root.wallpaper-importing: Text {
                                 text: root.wallpaper-importing ? "正在处理图片…" : "正在读取背景…";
                                 font-size: 12px; color: Theme.text; vertical-alignment: center;
@@ -225,12 +240,21 @@ export component SettingsPage inherits GlassBackdrop {
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
                         Text { text: "快捷填充"; font-size: 14px; font-weight: 600; color: Theme.ink; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            LineEdit { horizontal-stretch: 1; height: Theme.control-height; text <=> root.shortcut-input; read-only: true; accessible-label: "呼出快捷键"; placeholder-text: "点击录制后按组合键"; enabled: !root.ui-blocked; }
+                        SettingRow {
+                            title: "全局呼出快捷键";
+                            description: "在浏览器或桌面应用输入框中一键呼出；按组合键录入，Esc 取消";
+                            Rectangle {
+                                y: (parent.height - self.height) / 2; width: 148px; height: 32px; border-radius: 7px; background: Theme.glass-card-muted;
+                                TextInput {
+                                    text: root.shortcut-input; read-only: true; enabled: !root.ui-blocked;
+                                    font-family: "Consolas"; font-size: 13px; color: Theme.ink;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                    accessible-role: text-input; accessible-label: "呼出快捷键";
+                                    accessible-read-only: true; accessible-value: self.text;
+                                }
+                            }
                             Button { text: root.recording-shortcut ? "取消录制" : "录制快捷键"; enabled: !root.ui-blocked; clicked => { if (root.recording-shortcut) { root.cancel-recording(); } else { root.start-recording(); } } }
                         }
-                        Text { text: "直接按组合键录入，Esc 取消。已占用的组合可录入，保存时检测冲突。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
                     }
                 }
                 Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
@@ -239,25 +263,37 @@ export component SettingsPage inherits GlassBackdrop {
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
                         Text { text: "安全"; font-size: 14px; font-weight: 600; color: Theme.ink; }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            VerticalLayout {
-                                horizontal-stretch: 1; spacing: 4px;
-                                Text { text: "自动锁定时间"; font-size: 13px; color: Theme.ink; }
-                                GlassComboBox { height: Theme.control-height; model: ["1 分钟", "5 分钟", "15 分钟", "30 分钟", "60 分钟"]; label: "自动锁定时间"; enabled: !root.ui-blocked; current-index <=> root.timeout-index; selected(value) => { root.activity(); } }
-                            }
-                            VerticalLayout {
-                                horizontal-stretch: 1; spacing: 4px;
-                                Text { text: "空闲计时依据"; font-size: 13px; color: Theme.ink; }
-                                GlassComboBox { height: Theme.control-height; model: ["电脑无键鼠操作", "密码库无操作"]; label: "空闲计时依据"; enabled: !root.ui-blocked; current-index <=> root.idle-source-index; selected(value) => { root.activity(); } }
-                            }
+                        SettingRow {
+                            title: "自动锁定时间";
+                            description: "达到空闲时长后自动锁库并清空内存会话";
+                            GlassComboBox { width: 176px; height: Theme.control-height; model: ["1 分钟", "5 分钟", "15 分钟", "30 分钟", "60 分钟"]; label: "自动锁定时间"; current-index <=> root.timeout-index; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
                         }
-                        CheckBox { text: "窗口防截屏保护（阻止截图与录屏软件捕获界面）"; checked <=> root.screen-protection-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                        CheckBox { text: "锁屏、睡眠或切换会话时立即锁定"; checked <=> root.lock-on-system-events-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                        CheckBox { text: "敏感项快填复用 Windows 已解锁会话"; checked <=> root.session-fill-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                        Text { text: "Windows 和密码库均已解锁时，用户名/密码快填免验证（两步验证码仍逐次验证）。其他人也可将密码填入明文框，离开前请锁库。"; font-size: 12px; wrap: word-wrap; color: root.session-fill-choice ? Theme.warning : Theme.muted; }
-                        CheckBox { text: "退出程序后保持登录（下次启动免输主密码）"; checked <=> root.stay-unlocked-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                        Text { text: "保持登录会使用当前 Windows 用户的 DPAPI 加密缓存解锁密钥；手动锁定、空闲锁库或修改主密码时会自动清除缓存。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
+                        SettingRow {
+                            title: "空闲计时依据";
+                            description: "选择按整机键鼠空闲或仅密码库无操作计时";
+                            GlassComboBox { width: 176px; height: Theme.control-height; model: ["电脑无键鼠操作", "密码库无操作"]; label: "空闲计时依据"; current-index <=> root.idle-source-index; enabled: !root.ui-blocked; selected(value) => { root.activity(); } }
+                        }
+                        SettingRow {
+                            title: "窗口防截屏保护";
+                            description: "阻止截图与录屏软件捕获界面";
+                            ToggleSwitch { accessible-label: "窗口防截屏保护（阻止截图与录屏软件捕获界面）"; checked <=> root.screen-protection-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        }
+                        SettingRow {
+                            title: "锁屏、睡眠或切换会话时立即锁定";
+                            description: "系统离开交互桌面时自动清空内存会话";
+                            ToggleSwitch { accessible-label: "锁屏、睡眠或切换会话时立即锁定"; checked <=> root.lock-on-system-events-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        }
+                        SettingRow {
+                            title: "敏感项快填复用 Windows 已解锁会话";
+                            description: "仅适用于用户名/密码快填；两步验证码仍逐次验证。其他人也可能填入明文框，离开前请锁库";
+                            description-color: root.session-fill-choice ? Theme.warning : Theme.muted;
+                            ToggleSwitch { accessible-label: "敏感项快填复用 Windows 已解锁会话"; checked <=> root.session-fill-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        }
+                        SettingRow {
+                            title: "退出程序后保持登录";
+                            description: "通过当前 Windows 用户的 DPAPI 加密缓存解锁密钥；手动锁定、空闲锁库或改密时自动清除";
+                            ToggleSwitch { accessible-label: "退出程序后保持登录（下次启动免输主密码）"; checked <=> root.stay-unlocked-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        }
                     }
                 }
                 Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
@@ -266,6 +302,10 @@ export component SettingsPage inherits GlassBackdrop {
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
                         Text { text: "备份与维护"; font-size: 14px; font-weight: 600; color: Theme.ink; }
+                        SettingRow {
+                            title: "默认备份目录";
+                            description: "加密备份和恢复对话框从这里打开。保存或恢复时可选择其他位置。";
+                        }
                         HorizontalLayout {
                             spacing: 8px;
                             LineEdit {
@@ -279,15 +319,6 @@ export component SettingsPage inherits GlassBackdrop {
                             }
                             Button { text: "选择文件夹"; enabled: !root.ui-blocked; clicked => { root.choose-backup-directory(); } }
                         }
-                        Text { text: "加密备份和恢复对话框从这里打开。保存或恢复时可选择其他位置。"; font-size: 12px; wrap: word-wrap; color: Theme.muted; }
-                    }
-                }
-                Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }
-                SectionCard {
-                    flat: true;
-                    VerticalLayout {
-                        padding: 12px; spacing: 8px;
-                        Text { text: "密码库维护"; font-size: 14px; font-weight: 600; color: Theme.ink; }
                         HorizontalLayout {
                             spacing: 8px;
                             alignment: start;
@@ -304,20 +335,25 @@ export component SettingsPage inherits GlassBackdrop {
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
                         Text { text: "启动与更新"; font-size: 14px; font-weight: 600; color: Theme.ink; }
-                        HorizontalLayout {
-                            spacing: 16px;
-                            CheckBox { horizontal-stretch: 1; text: "开机启动（当前 Windows 用户）"; checked <=> root.start-at-logon; enabled: !root.ui-blocked; toggled => { root.activity(); } }
-                            CheckBox { horizontal-stretch: 1; text: "开机启动时留在托盘"; checked <=> root.start-in-tray; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        SettingRow {
+                            title: "开机启动";
+                            description: "当前 Windows 用户登录时启动 Keyisle";
+                            ToggleSwitch { accessible-label: "开机启动（当前 Windows 用户）"; checked <=> root.start-at-logon; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        }
+                        SettingRow {
+                            title: "开机启动时留在托盘";
+                            description: "登录后在后台运行，不显示主窗口";
+                            ToggleSwitch { accessible-label: "开机启动时留在托盘"; checked <=> root.start-in-tray; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                        }
+                        SettingRow {
+                            title: "启动后自动检查新版本";
+                            description: "检查更新时不上传本地数据";
+                            ToggleSwitch { accessible-label: "启动后自动检查新版本（不上传本地数据）"; checked <=> root.auto-update-choice; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                         }
                         HorizontalLayout {
                             spacing: 8px;
-                            CheckBox {
-                                horizontal-stretch: 1;
-                                text: "启动后自动检查新版本（不上传本地数据）";
-                                checked <=> root.auto-update-choice;
-                                enabled: !root.ui-blocked;
-                                toggled => { root.activity(); }
-                            }
+                            Button { subtle: true; text: "关于 Keyisle"; enabled: !root.ui-blocked; clicked => { root.open-about(); } }
+                            Rectangle { horizontal-stretch: 1; }
                             if root.update-available: Button {
                                 icon: @image-url("../../assets/icons/sparkles.svg");
                                 text: "前往更新 v" + root.update-version;
@@ -335,10 +371,6 @@ export component SettingsPage inherits GlassBackdrop {
                                 enabled: !root.ui-blocked && !root.update-checking && !root.update-downloading && !root.update-installing;
                                 clicked => { root.activity(); root.check-update(); }
                             }
-                        }
-                        HorizontalLayout {
-                            alignment: start;
-                            Button { subtle: true; text: "关于 Keyisle"; enabled: !root.ui-blocked; clicked => { root.open-about(); } }
                         }
                         if root.update-available || root.update-status != "" || root.update-error != "": Text {
                             text: root.update-available ? "已发现新版本 v" + root.update-version + "（发布者签名已验证），点击“前往更新”即可直接覆盖安装。" : root.update-error != "" ? root.update-error : root.update-status;

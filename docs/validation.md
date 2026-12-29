@@ -512,3 +512,12 @@ powershell.exe -NoProfile -STA -File .\scripts\capture-readme-screenshots.ps1 -E
 - 快填分别检查 0、1、5、6、7 条结果时的窗口尺寸、无用户名纯 2FA 标题与行中心偏差不超过 2 个物理像素、长中英标题边界、目标失效提示与 Esc 收起。深色下对比 10 秒和 9 秒的 UIA 边界，位置和宽度一致。
 - 复验了设置页八套配色及窄窗下拉、敏感验证双行目标和三种主按钮位置、账号与备份批量选择、键盘导航与 UIA 脱敏。未提交真实 Windows 凭据或执行 Hello 认证，未强制切换软件渲染器。
 - 七张浅色截图已逐张目检并与原图逐字节核对。快填滚动条与选中行圆角分离，倒计时线位于快捷键上方。编辑页三个识码按钮均处于静息状态，验证码预览来自公开测试夹具。
+
+## 2026-12-29 v1.8 设置页与品牌开关复验
+
+- `bash scripts/test-core.sh` 通过 76 项，`python3 -m unittest scripts/test_package_release.py scripts/test_package_manifests.py` 通过 7 项。最终 `bash scripts/build-windows.sh` 完成 Windows x64 Release LTO 构建，0 警告。版本保持 1.7.0，数据库 user_version 保持 2。
+- EXE 共 19,813,376 字节。target、dist 和 `E:\CodexBuild\windows-password-manager\windows-password-manager.exe` 的 SHA-256 均为 `771c47679a4d1180b8aed8881d7680df2a6b8615ad9396563c7e6018070e80ff`。
+- Windows 11 隔离实机使用独立目录、测试启动项、虚构账号和公开二维码夹具。浅色截图脚本调用完整 `verify-v18.ps1`。一次演示输入框失焦触发保护，脚本在快填前停止，在新隔离目录重跑通过。
+- 通过分区按钮滚动到安全、启动与更新，按原无障碍名称逐一检查七个开关的 CheckBox 类型和 TogglePattern 切换及恢复，并用空格和回车操作防截屏开关。编辑页的“包含符号”和默认会话下的“敏感项”也通过切换和恢复检查。
+- 首个编辑框仍为“呼出快捷键”，宽 148 逻辑像素，只读 ValuePattern 返回隔离快捷键 `Ctrl+Alt+Shift+F19`。八套色块、窄窗配色下拉和“返回账号列表”均通过。逐张目检并逐字节核对 [设置页](screenshots/settings.png) 和 [账号编辑页](screenshots/account-editor.png)。
+- 同一 EXE 的深色回归在演示输入框和弹窗各失焦一次，保留原焦点断言后再次独立跑完全套并通过。未逐套执行历史 PowerShell 脚本，未执行一键还原或真实 Windows 身份验证。

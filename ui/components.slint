@@ -440,7 +440,8 @@ export component StatusBanner inherits Rectangle {
     }
 }
 
-export component BatchCheck inherits Rectangle {
+component CheckControl inherits Rectangle {
+    out property <bool> hovered: pointer.has-hover;
     in-out property <bool> checked;
     in property <bool> enabled: true;
     out property <bool> has-focus: focus.has-focus;
@@ -454,21 +455,7 @@ export component BatchCheck inherits Rectangle {
     accessible-checked <=> root.checked;
     accessible-enabled: root.enabled;
     accessible-action-default => { root.toggle(); }
-    border-radius: 7px;
-    border-color: Theme.brand.with-alpha(0.65);
-    border-width: root.has-focus && root.enabled ? 1.5px : 0px;
     opacity: root.enabled ? 1 : 0.48;
-    Rectangle {
-        x: 3px; y: 3px; width: 18px; height: 18px; border-radius: 5px;
-        background: root.checked ? Theme.brand : Theme.glass-input;
-        border-width: 1px;
-        border-color: root.checked || pointer.has-hover ? Theme.brand : Theme.muted;
-        if root.checked: Image {
-            x: 2px; y: 2px; width: 14px; height: 14px;
-            source: @image-url("../assets/icons/check.svg"); colorize: Theme.on-brand;
-            accessible-role: none;
-        }
-    }
     focus := FocusScope {
         enabled: root.enabled;
         key-pressed(event) => {
@@ -482,6 +469,49 @@ export component BatchCheck inherits Rectangle {
             enabled: root.enabled; mouse-cursor: MouseCursor.pointer;
             clicked => { focus.focus(); root.toggle(); }
         }
+    }
+}
+
+export component BatchCheck inherits CheckControl {
+    border-radius: 7px;
+    border-color: Theme.brand.with-alpha(0.65);
+    border-width: root.has-focus && root.enabled ? 1.5px : 0px;
+    Rectangle {
+        x: 3px; y: 3px; width: 18px; height: 18px; border-radius: 5px;
+        background: root.checked ? Theme.brand : Theme.glass-input;
+        border-width: 1px;
+        border-color: root.checked || root.hovered ? Theme.brand : Theme.muted;
+        if root.checked: Image {
+            x: 2px; y: 2px; width: 14px; height: 14px;
+            source: @image-url("../assets/icons/check.svg"); colorize: Theme.on-brand;
+            accessible-role: none;
+        }
+    }
+}
+
+export component LabeledCheck inherits BatchCheck {
+    in property <string> text;
+    accessible-label: root.text;
+    height: 24px;
+    min-width: caption.preferred-width + 28px;
+    caption := Text {
+        x: 28px; width: parent.width - 28px;
+        text: root.text; color: Theme.ink; font-size: 13px;
+        vertical-alignment: center; accessible-role: none;
+    }
+}
+
+export component ToggleSwitch inherits CheckControl {
+    width: 36px; height: 20px; border-radius: 10px;
+    background: root.checked ? Theme.brand : Theme.dark ? #ffffff22 : #0f293824;
+    if root.has-focus && root.enabled: Rectangle {
+        x: -3px; y: -3px; width: 42px; height: 26px; border-radius: 13px;
+        border-width: 1.5px; border-color: Theme.brand.with-alpha(0.65);
+    }
+    Rectangle {
+        x: root.checked ? 19px : 3px; y: 3px;
+        width: 14px; height: 14px; border-radius: 7px; background: white;
+        animate x { duration: 120ms; easing: ease-out; }
     }
 }
 

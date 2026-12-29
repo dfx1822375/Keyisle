@@ -137,10 +137,53 @@ function TestCandidates {
  Pause 350
  Write-Output 'PASS 640x600, ten long labels, cancellation, masked selection and manual clearing'
 }
+function TestToggle($name, [switch]$Keyboard) {
+ $boxes=@(Nodes (Main) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::CheckBox -and $_.Current.Name -eq $name })
+ Assert ($boxes.Count -eq 1) "Missing or duplicate checkbox: $name"
+ $toggle=$boxes[0].GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+ $before=$toggle.Current.ToggleState
+ $toggle.Toggle()
+ Pause 180
+ Assert ($toggle.Current.ToggleState -ne $before) "Cannot toggle: $name"
+ $toggle.Toggle()
+ Pause 180
+ Assert ($toggle.Current.ToggleState -eq $before) "Cannot restore: $name"
+ if ($Keyboard) {
+  $boxes[0].SetFocus()
+  Pause 150
+  Assert ([Windows.Automation.AutomationElement]::FocusedElement.Current.Name -eq $name) 'Switch lost focus'
+  SendTestKeys ' '
+  Pause 200
+  Assert ($toggle.Current.ToggleState -ne $before) 'Space did not toggle switch'
+  SendTestKeys '{ENTER}'
+  Pause 200
+  Assert ($toggle.Current.ToggleState -eq $before) 'Enter did not restore switch'
+ }
+}
 function TestPages {
  Button '设置'
  Assert (@(TestPaletteCombo).Count -eq 0) 'Duplicate picker'
+ Assert ([Shot]::SetWindowPos($hwnd,[IntPtr]::Zero,50,40,1380,1270,0)) 'Settings sizing failed'
+ Pause 350
  SaveShot (Main) 'settings'
+ $shortcut=(Edits)[0]
+ Assert ($shortcut.Current.Name -eq '呼出快捷键') 'Shortcut is not the first edit'
+ $scale=[Shot]::GetDpiForWindow($hwnd)/96.0
+ Assert ([Math]::Abs($shortcut.Current.BoundingRectangle.Width - 148*$scale) -le 1) 'Shortcut capsule width'
+ $value=$shortcut.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+ Assert ($value.Current.IsReadOnly -and $value.Current.Value -eq 'Ctrl+Alt+Shift+F19') 'Shortcut ValuePattern mismatch'
+ Button '安全'
+ TestToggle '窗口防截屏保护（阻止截图与录屏软件捕获界面）' -Keyboard
+ foreach ($name in @('锁屏、睡眠或切换会话时立即锁定',
+                     '敏感项快填复用 Windows 已解锁会话','退出程序后保持登录（下次启动免输主密码）')) {
+  TestToggle $name
+ }
+ Button '启动与更新'
+ foreach ($name in @('开机启动（当前 Windows 用户）','开机启动时留在托盘','启动后自动检查新版本（不上传本地数据）')) {
+  TestToggle $name
+ }
+ Button '外观'
+ Write-Output 'PASS shortcut read-only ValuePattern and seven settings TogglePatterns'
  foreach($name in @('青绿','经典蓝','柔和紫','石墨灰','暮光绯橙','森屿翠金','流金琥珀','极光青紫')) {
   Button $name
   $null=WaitLabel (Main) ('^当前：'+$name)
@@ -226,6 +269,8 @@ function AddDemo($title,$user,$kind,$category,$tags) {
   SetEdit 5 'https://five.example.invalid'
  }
  if ($kind -eq 'sensitive') {
+  TestToggle '包含符号'
+  TestToggle '敏感项：填充、查看、编辑和删除前验证'
   (WaitLabel (Main) '^敏感项：').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
  }
  if ($kind -eq 'screen') {

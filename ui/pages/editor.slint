@@ -1,6 +1,6 @@
 import { QrRow } from "../types.slint";
-import { LineEdit, TextEdit, CheckBox, ScrollView } from "std-widgets.slint";
-import { Theme, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, TotpSecretField, FormScrollView, GlassComboBox } from "../components.slint";
+import { LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
+import { Theme, LabeledCheck, GlassBackdrop, SectionCard, PageHeading, StatusBanner, Button, SecretField, TotpSecretField, FormScrollView, GlassComboBox } from "../components.slint";
 
 export component EditorPage inherits GlassBackdrop {
     in property <int> focus-request;
@@ -103,10 +103,10 @@ export component EditorPage inherits GlassBackdrop {
                                     enabled: !root.ui-blocked;
                                     selected(value) => { root.activity(); }
                                 }
-                                CheckBox { text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
+                                LabeledCheck { y: (parent.height - self.height) / 2; text: "包含符号"; checked <=> root.generator-symbols; enabled: !root.ui-blocked; toggled => { root.activity(); } }
                             }
                         }
-                        CheckBox { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：两步验证码、查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
+                        LabeledCheck { enabled: !root.ui-blocked; text: root.session-fill ? "敏感项：两步验证码、查看、编辑和删除前验证" : "敏感项：填充、查看、编辑和删除前验证"; checked <=> root.edit-sensitive; toggled => { root.edit-dirty = true; root.activity(); } }
                     }
                 }
                 Rectangle { height: 1px; background: Theme.reading-line; accessible-role: none; }

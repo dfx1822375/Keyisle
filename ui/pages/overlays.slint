@@ -1,5 +1,4 @@
-import { CheckBox } from "std-widgets.slint";
-import { Theme, GlassBackdrop, Surface, SectionCard, PageHeading, StatusBanner, Button, SecretField } from "../components.slint";
+import { Theme, LabeledCheck, GlassBackdrop, Surface, SectionCard, PageHeading, StatusBanner, Button, SecretField } from "../components.slint";
 
 export component ResetModal inherits GlassBackdrop {
     in property <int> focus-request;
@@ -53,7 +52,7 @@ export component ResetModal inherits GlassBackdrop {
             }
             Text { text: "外部手动导出的备份保留。普通删除不保证清除磁盘上的旧数据痕迹。完成后软件重新启动，回到创建密码库页面。"; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
             reset-password := SecretField { visible: !root.reset-incomplete; text <=> root.reset-master; mask-serial: root.secret-serial; label: "还原验证主密码"; placeholder-text: "当前密码库主密码"; enabled: !root.working; }
-            if !root.reset-incomplete: CheckBox { text: "我确认永久清除上述数据并恢复默认设置"; checked <=> root.reset-confirmed; enabled: !root.working; }
+            if !root.reset-incomplete: LabeledCheck { text: "我确认永久清除上述数据并恢复默认设置"; checked <=> root.reset-confirmed; enabled: !root.working; }
             if root.status != "": StatusBanner { text: root.status; success: false; compact: true; }
             Rectangle { vertical-stretch: 1; }
             SectionCard {
